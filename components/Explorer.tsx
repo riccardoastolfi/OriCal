@@ -9,13 +9,25 @@ import {
   MONTHS,
   ORGANI,
   dateParts,
+  daysFromToday,
   normalizeText,
   raceLevelLabel,
   relativeLabel,
+  weekendDates,
   yearList,
 } from "@/lib/format";
+import {
+  getNotifyPermission,
+  requestNotifyPermission,
+  showAppNotification,
+  type NotifyPermission,
+} from "@/lib/notify";
+import { prefetchTilesForRaces } from "@/lib/offline";
 import RaceDetail from "./RaceDetail";
 import RacesTable from "./RacesTable";
+import MyRaces from "./MyRaces";
+import ResultsSearch from "./ResultsSearch";
+import WeekendView from "./WeekendView";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -32,7 +44,7 @@ type Props = {
 };
 
 type When = "all" | "future" | "past";
-type View = "map" | "table";
+type View = "map" | "table" | "weekend";
 type SortMode = "smart" | "desc" | "asc";
 type SchoolMode = "tutte" | "escludi" | "solo";
 
@@ -41,15 +53,42 @@ type InstallPromptEvent = Event & {
   userChoice: Promise<{ outcome: string }>;
 };
 
+type FavoriteSnapshot = { name: string; date: string; place: string };
+
 const PAGE_SIZE = 60;
 const ALL_DISCIPLINES = DISCIPLINES.map((d) => d.code);
 const ALL_LEVELS = LEVELS.map((l) => l.code);
+const FAV_KEY = "orical-favorites-v1";
+const SNAP_KEY = "orical-fav-snapshots-v1";
+const NOTIFIED_KEY = "orical-notified-v1";
 
 function localToday() {
   const d = new Date();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
+}
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    /* fall through to the old copy method */
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 export default function Explorer({ races, today: serverToday }: Props) {
@@ -61,6 +100,8 @@ export default function Explorer({ races, today: serverToday }: Props) {
   // Drawers
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [myRacesOpen, setMyRacesOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   // FISO filters
   const [query, setQuery] = useState("");
@@ -74,6 +115,12 @@ export default function Explorer({ races, today: serverToday }: Props) {
   const [onlyResults, setOnlyResults] = useState(false);
   const [sort, setSort] = useState<SortMode>("smart");
   const [visible, setVisible] = useState(PAGE_SIZE);
+
+  // Saved races + notifications
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [notifyPerm, setNotifyPerm] = useState<NotifyPermission>("unsupported");
+  const [hydrated, setHydrated] = useState(false);
+  const favKeyRef = useRef("");
 
   // PWA + refresh
   const [refreshing, setRefreshing] = useState(false);
@@ -89,14 +136,79 @@ export default function Explorer({ races, today: serverToday }: Props) {
     toastTimer.current = window.setTimeout(() => setToast(null), ms);
   }, []);
 
-  // The page is prerendered at build time: use the browser date after mount and
-  // drop the cache-busting query parameter left by a manual refresh.
+  // The page is prerendered at build time: use the browser date after mount,
+  // read filters/view from a shared link and load saved races.
   useEffect(() => {
     setToday(localToday());
-    if (typeof window !== "undefined" && window.location.search.includes("u=")) {
-      window.history.replaceState(null, "", window.location.pathname);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const pWhen = params.get("when");
+      if (pWhen === "all" || pWhen === "past" || pWhen === "future") setWhen(pWhen);
+      const pQ = params.get("q");
+      if (pQ) setQuery(pQ);
+      const pDisc = params.get("disc");
+      if (pDisc != null) setDisciplines(pDisc.split(",").filter((d) => ALL_DISCIPLINES.includes(d)));
+      const pLvl = params.get("lvl");
+      if (pLvl != null) setLevels(pLvl.split(",").filter((l) => ALL_LEVELS.includes(l)));
+      const pYear = params.get("year");
+      if (pYear && /^\d{4}$/.test(pYear)) setYear(pYear);
+      const pMonth = params.get("month");
+      if (pMonth && /^(0[1-9]|1[0-2])$/.test(pMonth)) setMonth(pMonth);
+      const pOrgano = params.get("organo");
+      if (pOrgano && ORGANI.some((o) => o.code === pOrgano)) setOrgano(pOrgano);
+      const pSchool = params.get("school");
+      if (pSchool === "tutte" || pSchool === "escludi" || pSchool === "solo") setSchool(pSchool);
+      if (params.get("res") === "1") setOnlyResults(true);
+      const pSort = params.get("sort");
+      if (pSort === "smart" || pSort === "desc" || pSort === "asc") setSort(pSort);
+      const pView = params.get("view");
+      if (pView === "map" || pView === "table" || pView === "weekend") setView(pView);
+    } catch {
+      /* ignore malformed URLs */
     }
+    try {
+      const raw = localStorage.getItem(FAV_KEY);
+      const list = raw ? (JSON.parse(raw) as unknown) : [];
+      if (Array.isArray(list)) setFavorites(list.filter((x): x is string => typeof x === "string"));
+    } catch {
+      /* ignore storage errors */
+    }
+    setNotifyPerm(getNotifyPermission());
+    setHydrated(true);
   }, []);
+
+  // Keep the URL in sync with filters, sort and view, so the link can be shared.
+  const buildQuery = useCallback(() => {
+    const p = new URLSearchParams();
+    if (query.trim()) p.set("q", query.trim());
+    if (when !== "future") p.set("when", when);
+    if (disciplines.length !== ALL_DISCIPLINES.length) p.set("disc", disciplines.join(","));
+    if (levels.length !== ALL_LEVELS.length) p.set("lvl", levels.join(","));
+    if (year !== "all") p.set("year", year);
+    if (month !== "all") p.set("month", month);
+    if (organo !== "all") p.set("organo", organo);
+    if (school !== "tutte") p.set("school", school);
+    if (onlyResults) p.set("res", "1");
+    if (sort !== "smart") p.set("sort", sort);
+    if (view !== "map") p.set("view", view);
+    return p.toString();
+  }, [query, when, disciplines, levels, year, month, organo, school, onlyResults, sort, view]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const qs = buildQuery();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
+  }, [hydrated, buildQuery]);
+
+  // Persist saved races on this device.
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(FAV_KEY, JSON.stringify(favorites));
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [hydrated, favorites]);
 
   // Register the service worker (installable app + offline shell).
   useEffect(() => {
@@ -136,6 +248,18 @@ export default function Explorer({ races, today: serverToday }: Props) {
     return () => {
       window.removeEventListener("beforeinstallprompt", onBip);
       window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, [showToast]);
+
+  // Offline indicator.
+  useEffect(() => {
+    const onOffline = () => showToast("SEI OFFLINE: USO DATI E MAPPE SALVATE", 4200);
+    const onOnline = () => showToast("DI NUOVO ONLINE");
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
     };
   }, [showToast]);
 
@@ -196,6 +320,102 @@ export default function Explorer({ races, today: serverToday }: Props) {
 
   const years = useMemo(() => yearList(races), [races]);
 
+  // Notifications for saved races: changed date/place, day before, entries deadline.
+  useEffect(() => {
+    if (!hydrated) return;
+    const favRaces = races.filter((r) => favorites.includes(r.id));
+
+    let snaps: Record<string, FavoriteSnapshot> = {};
+    try {
+      snaps = JSON.parse(localStorage.getItem(SNAP_KEY) || "{}") as Record<string, FavoriteSnapshot>;
+    } catch {
+      snaps = {};
+    }
+    const changed: Race[] = [];
+    for (const r of favRaces) {
+      const prev = snaps[r.id];
+      if (prev && (prev.date !== r.date || prev.name !== r.name || prev.place !== r.place)) changed.push(r);
+    }
+    const next: Record<string, FavoriteSnapshot> = {};
+    for (const r of favRaces) next[r.id] = { name: r.name, date: r.date, place: r.place };
+    try {
+      localStorage.setItem(SNAP_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+
+    if (notifyPerm !== "granted") return;
+
+    let notified: Record<string, string> = {};
+    try {
+      notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "{}") as Record<string, string>;
+    } catch {
+      notified = {};
+    }
+    let dirty = false;
+
+    for (const r of changed) {
+      const key = `changed-${r.id}-${r.date}`;
+      if (notified[key]) continue;
+      notified[key] = today;
+      dirty = true;
+      showAppNotification("Gara modificata", `${r.name}: nuova data ${dateParts(r.date).day}/${dateParts(r.date).month}`, key);
+    }
+
+    for (const r of favRaces) {
+      if (r.date < today) continue;
+      const label = dateParts(r.date);
+      if (daysFromToday(r.date, today) === 1) {
+        const key = `tomorrow-${r.id}-${r.date}`;
+        if (!notified[key]) {
+          notified[key] = today;
+          dirty = true;
+          showAppNotification("Domani: gara!", `${r.name} · ${label.day} ${label.month} · ${r.place || r.province || ""}`, key);
+        }
+      }
+      if (r.entriesClose && (r.entriesStatus === "aperte" || !r.entriesStatus)) {
+        const left = daysFromToday(r.entriesClose, today);
+        if (left === 1 || left === 0) {
+          const key = `entries-${r.id}-${r.entriesClose}-${left}`;
+          if (!notified[key]) {
+            notified[key] = today;
+            dirty = true;
+            showAppNotification(
+              left === 0 ? "Ultimo giorno per iscriversi" : "Iscrizioni chiudono domani",
+              r.name,
+              key,
+            );
+          }
+        }
+      }
+    }
+
+    if (dirty) {
+      const keys = Object.keys(notified);
+      if (keys.length > 200) {
+        for (const k of keys.slice(0, keys.length - 200)) delete notified[k];
+      }
+      try {
+        localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified));
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [hydrated, favorites, races, today, notifyPerm]);
+
+  // Cache map tiles around saved future races for offline use.
+  useEffect(() => {
+    if (!hydrated || favorites.length === 0) return;
+    const key = [...favorites].sort().join(",") + "|" + today;
+    if (favKeyRef.current === key) return;
+    favKeyRef.current = key;
+    const upcoming = races
+      .filter((r) => favorites.includes(r.id) && r.date >= today && r.lat != null && r.lng != null)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 8);
+    if (upcoming.length > 0) void prefetchTilesForRaces(upcoming, 8);
+  }, [hydrated, favorites, races, today]);
+
   const searchIndex = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of races) {
@@ -204,23 +424,26 @@ export default function Explorer({ races, today: serverToday }: Props) {
     return map;
   }, [races]);
 
-  const filtered = useMemo(() => {
-    const q = normalizeText(query.trim());
-    const list = races.filter((r) => {
-      if (disciplines.length === 0 || !r.disciplines.some((d) => disciplines.includes(d))) return false;
-      if (levels.length === 0 || !levels.includes(r.level)) return false;
-      if (year !== "all" && !r.date.startsWith(year)) return false;
-      if (month !== "all" && r.date.slice(5, 7) !== month) return false;
-      if (organo !== "all" && r.organo !== organo) return false;
-      if (school === "escludi" && r.school) return false;
-      if (school === "solo" && !r.school) return false;
+  const matches = (r: Race, ignoreWhen = false) => {
+    if (disciplines.length === 0 || !r.disciplines.some((d) => disciplines.includes(d))) return false;
+    if (levels.length === 0 || !levels.includes(r.level)) return false;
+    if (year !== "all" && !r.date.startsWith(year)) return false;
+    if (month !== "all" && r.date.slice(5, 7) !== month) return false;
+    if (organo !== "all" && r.organo !== organo) return false;
+    if (school === "escludi" && r.school) return false;
+    if (school === "solo" && !r.school) return false;
+    if (!ignoreWhen) {
       if (when === "future" && r.date < today) return false;
       if (when === "past" && r.date >= today) return false;
-      if (onlyResults && !r.hasResults) return false;
-      if (q && !(searchIndex.get(r.id) ?? "").includes(q)) return false;
-      return true;
-    });
+    }
+    if (onlyResults && !r.hasResults) return false;
+    const q = normalizeText(query.trim());
+    if (q && !(searchIndex.get(r.id) ?? "").includes(q)) return false;
+    return true;
+  };
 
+  const filtered = useMemo(() => {
+    const list = races.filter((r) => matches(r));
     const byName = (a: Race, b: Race) => a.name.localeCompare(b.name, "it");
     if (sort === "asc") {
       list.sort((a, b) => a.date.localeCompare(b.date) || byName(a, b));
@@ -236,7 +459,28 @@ export default function Explorer({ races, today: serverToday }: Props) {
       });
     }
     return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, sort, today]);
+
+  const { saturday, sunday } = useMemo(() => weekendDates(today), [today]);
+
+  const weekendRaces = useMemo(() => {
+    const list = races.filter((r) => {
+      if (r.date !== saturday && r.date !== sunday) return false;
+      return when === "past" ? matches(r) : matches(r, true);
+    });
+    list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
+    return list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, saturday, sunday, today]);
+
+  const favoriteRaces = useMemo(() => {
+    const list = races.filter((r) => favorites.includes(r.id));
+    const byName = (a: Race, b: Race) => a.name.localeCompare(b.name, "it");
+    const future = list.filter((r) => r.date >= today).sort((a, b) => a.date.localeCompare(b.date) || byName(a, b));
+    const past = list.filter((r) => r.date < today).sort((a, b) => b.date.localeCompare(a.date) || byName(a, b));
+    return [...future, ...past];
+  }, [races, favorites, today]);
 
   const stats = useMemo(() => {
     const future = races.filter((r) => r.date >= today).length;
@@ -249,8 +493,9 @@ export default function Explorer({ races, today: serverToday }: Props) {
   }, [filterKey]);
 
   useEffect(() => {
-    if (selectedId && !filtered.some((r) => r.id === selectedId)) setSelectedId(null);
-  }, [filtered, selectedId]);
+    // Keep a race open when it was picked from search or saved races, even outside the current filters.
+    if (selectedId && !races.some((r) => r.id === selectedId)) setSelectedId(null);
+  }, [races, selectedId]);
 
   const selectedRace = useMemo(
     () => (selectedId ? races.find((r) => r.id === selectedId) ?? null : null),
@@ -287,23 +532,78 @@ export default function Explorer({ races, today: serverToday }: Props) {
     setter(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
   };
 
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      const has = favorites.includes(id);
+      setFavorites(has ? favorites.filter((x) => x !== id) : [...favorites, id]);
+      showToast(has ? "RIMOSSA DALLE MIE GARE" : "SALVATA NELLE MIE GARE ★");
+    },
+    [favorites, showToast],
+  );
+
   const selectFromList = (id: string) => {
     setSelectedId(id);
     setFocusNonce((n) => n + 1);
     if (window.innerWidth < 900) setListOpen(false);
   };
 
+  const selectFromMyRaces = (id: string) => {
+    setSelectedId(id);
+    setMyRacesOpen(false);
+    setFocusNonce((n) => n + 1);
+  };
+
+  const selectFromSearch = (id: string) => {
+    setSelectedId(id);
+    setSearchOpen(false);
+    setFocusNonce((n) => n + 1);
+  };
+
   const openFilters = () => {
     setFiltersOpen(true);
     setListOpen(false);
+    setMyRacesOpen(false);
+    setSearchOpen(false);
   };
   const switchView = (next: View) => {
     setView(next);
-    if (next === "table") setListOpen(false);
+    if (next !== "map") setListOpen(false);
   };
   const openList = () => {
     setListOpen(true);
     setFiltersOpen(false);
+    setMyRacesOpen(false);
+    setSearchOpen(false);
+  };
+  const openMyRaces = () => {
+    setMyRacesOpen(true);
+    setFiltersOpen(false);
+    setListOpen(false);
+    setSearchOpen(false);
+  };
+  const openSearch = () => {
+    setSearchOpen(true);
+    setFiltersOpen(false);
+    setListOpen(false);
+    setMyRacesOpen(false);
+  };
+
+  const shareLink = async () => {
+    const qs = buildQuery();
+    const url = window.location.origin + window.location.pathname + (qs ? `?${qs}` : "");
+    const ok = await copyText(url);
+    showToast(ok ? "LINK COPIATO: INCOLLALO IN UNA CHAT" : "COPIA NON RIUSCITA", 3600);
+  };
+
+  const enableNotifications = async () => {
+    const p = await requestNotifyPermission();
+    setNotifyPerm(p);
+    if (p === "granted") {
+      showToast("NOTIFICHE ATTIVE");
+      void showAppNotification("OriCal", "Notifiche attive: ti avviso per le gare salvate e le scadenze iscrizioni.", "orical-welcome");
+    } else if (p === "denied") {
+      showToast("NOTIFICHE BLOCCATE DAL BROWSER", 3600);
+    }
   };
 
   const handleInstall = async () => {
@@ -351,6 +651,22 @@ export default function Explorer({ races, today: serverToday }: Props) {
           onSelect={setSelectedId}
           activeFilters={activeFilters}
           onResetFilters={resetFilters}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+        />
+      )}
+
+      {view === "weekend" && (
+        <WeekendView
+          races={weekendRaces}
+          saturday={saturday}
+          sunday={sunday}
+          today={today}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+          onSelect={setSelectedId}
+          activeFilters={activeFilters}
+          onResetFilters={resetFilters}
         />
       )}
 
@@ -382,6 +698,22 @@ export default function Explorer({ races, today: serverToday }: Props) {
             title="Aggiorna le gare e i risultati"
           >
             {refreshing ? "CARICO..." : "↻ AGGIORNA"}
+          </button>
+          <button
+            type="button"
+            className="px-btn green"
+            onClick={openMyRaces}
+            title="Le gare che hai salvato"
+          >
+            ★ MIE GARE{favorites.length > 0 ? ` (${favorites.length})` : ""}
+          </button>
+          <button
+            type="button"
+            className="px-btn yellow"
+            onClick={openSearch}
+            title="Cerca un atleta o una società nei risultati"
+          >
+            ⌕ ATLETI
           </button>
           {canInstall && (
             <button type="button" className="px-btn yellow" onClick={handleInstall}>
@@ -436,6 +768,14 @@ export default function Explorer({ races, today: serverToday }: Props) {
           onClick={() => switchView("table")}
         >
           TABELLA
+        </button>
+        <button
+          type="button"
+          className={view === "weekend" ? "active" : ""}
+          aria-pressed={view === "weekend"}
+          onClick={() => switchView("weekend")}
+        >
+          WEEKEND
         </button>
       </div>
 
@@ -582,6 +922,9 @@ export default function Explorer({ races, today: serverToday }: Props) {
           <button type="button" className="px-btn red" onClick={resetFilters} disabled={activeFilters === 0}>
             AZZERA
           </button>
+          <button type="button" className="px-btn yellow share-btn" onClick={shareLink}>
+            ⧉ CONDIVIDI LINK
+          </button>
         </div>
       </aside>
 
@@ -660,8 +1003,32 @@ export default function Explorer({ races, today: serverToday }: Props) {
         </div>
       </aside>
 
+      <MyRaces
+        open={myRacesOpen}
+        races={favoriteRaces}
+        today={today}
+        onClose={() => setMyRacesOpen(false)}
+        onSelect={selectFromMyRaces}
+        onRemove={toggleFavorite}
+        notifyPermission={notifyPerm}
+        onEnableNotifications={enableNotifications}
+      />
+
+      <ResultsSearch
+        open={searchOpen}
+        races={races}
+        onClose={() => setSearchOpen(false)}
+        onSelect={selectFromSearch}
+      />
+
       {selectedRace && (
-        <RaceDetail race={selectedRace} today={today} onClose={() => setSelectedId(null)} />
+        <RaceDetail
+          race={selectedRace}
+          today={today}
+          onClose={() => setSelectedId(null)}
+          favorite={favorites.includes(selectedRace.id)}
+          onToggleFavorite={() => toggleFavorite(selectedRace.id)}
+        />
       )}
 
       {toast && <div className="toast">{toast}</div>}

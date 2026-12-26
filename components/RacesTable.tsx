@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Race } from "@/lib/types";
-import { dateParts, raceLevelLabel, relativeLabel } from "@/lib/format";
+import { dateParts, entriesInfo, raceLevelLabel, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
 
 type SortMode = "smart" | "desc" | "asc";
@@ -19,6 +19,8 @@ type Props = {
   onSelect: (id: string) => void;
   activeFilters: number;
   onResetFilters: () => void;
+  favorites: string[];
+  onToggleFavorite: (id: string) => void;
 };
 
 export default function RacesTable({
@@ -33,6 +35,8 @@ export default function RacesTable({
   onSelect,
   activeFilters,
   onResetFilters,
+  favorites,
+  onToggleFavorite,
 }: Props) {
   const [savedId, setSavedId] = useState<string | null>(null);
   const savedTimer = useRef<number | null>(null);
@@ -95,6 +99,8 @@ export default function RacesTable({
                   const future = race.date >= today;
                   const dp = dateParts(race.date);
                   const rel = relativeLabel(race.date, today);
+                  const ent = future ? entriesInfo(race, today) : null;
+                  const fav = favorites.includes(race.id);
                   const sub = [race.province, race.region].filter(Boolean).join(" · ");
                   return (
                     <tr
@@ -117,9 +123,25 @@ export default function RacesTable({
                         </span>
                         <span className="t-year">{dp.year}</span>
                         {rel && <span className="t-rel">{rel}</span>}
+                        {ent && <span className={`t-entries tone-${ent.tone}`}>{ent.short}</span>}
                       </td>
                       <td className="t-race">
-                        <span className="t-name">{race.name}</span>
+                        <span className="t-title">
+                          <button
+                            type="button"
+                            className={`fav-btn${fav ? " active" : ""}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onToggleFavorite(race.id);
+                            }}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            aria-label={fav ? `Rimuovi ${race.name} dalle mie gare` : `Salva ${race.name} nelle mie gare`}
+                            title={fav ? "Rimuovi dalle mie gare" : "Salva nelle mie gare"}
+                          >
+                            {fav ? "★" : "☆"}
+                          </button>
+                          <span className="t-name">{race.name}</span>
+                        </span>
                         <span className="t-place-inline">
                           {race.place || race.province || "—"}
                           {sub ? ` · ${sub}` : ""}

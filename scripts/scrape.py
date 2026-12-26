@@ -9,6 +9,7 @@ province. Races without an exact place match fall back to the province capital.
 """
 
 import concurrent.futures
+import datetime
 import html
 import http.cookiejar
 import json
@@ -378,7 +379,104 @@ def level_code(interest):
     return m.group(1) if m else ""
 
 
+def parse_entries(page):
+    """Read the online entries box (status, opening and closing date) of a race page."""
+    i = page.find("<div class='iscrizioni'>")
+    if i < 0:
+        return {}
+    block = page[i:i + 1500]
+    out = {}
+    st = re.search(r"<h4>ISCRIZIONI ONLINE</h4>\s*<img[^>]*alt='([^']*)'", block)
+    if st:
+        status = st.group(1).strip().lower()
+        out["entriesStatus"] = {"non attive": "non-attive"}.get(status, status)
+
+    def box_date(label):
+        m = re.search(
+            rf"<div class='{label}'><h4>[^<]*</h4>\s*(\d{{2}})/(\d{{2}})/(\d{{4}})", block
+        )
+        return f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else ""
+
+    opened = box_date("apertura")
+    closed = box_date("chiusura")
+    if opened:
+        out["entriesOpen"] = opened
+    if closed:
+        out["entriesClose"] = closed
+    return out
+
+
+def add_end_dates(result):
+    """Mark multi-day events: same name and province on consecutive days."""
+    groups = {}
+    for r in result:
+        groups.setdefault((r["name"].strip().lower(), r["province"]), []).append(r)
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda r: r["date"])
+        run = [group[0]]
+
+        def flush(items):
+            if len(items) < 2:
+                return
+            end = items[-1]["date"]
+            for item in items[:-1]:
+                item["endDate"] = end
+
+        for r in group[1:]:
+            prev = run[-1]
+            if (datetime.date.fromisoformat(r["date"]) - datetime.date.fromisoformat(prev["date"])).days == 1:
+                run.append(r)
+            else:
+                flush(run)
+                run = [r]
+        flush(run)
+
+
+def add_entries_info(result):
+    """Fetch the online entries status and deadlines for future races."""
+    today = datetime.date.today().isoformat()
+    future = [r for r in result if r["date"] >= today]
+
+    def work(race):
+        try:
+            page = fetch(FISO + f"/gara/{race['id']}").decode("utf-8", "replace")
+            return race, parse_entries(page)
+        except Exception:
+            return race, None
+        finally:
+            time.sleep(0.3)
+
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for race, info in pool.map(work, future):
+            for key in ("entriesStatus", "entriesOpen", "entriesClose"):
+                race.pop(key, None)
+            if info:
+                race.update({k: v for k, v in info.items() if v})
+
+
+def extras_only():
+    """Update the existing data/races.json with entry deadlines and multi-day events."""
+    result = json.load(open(OUT, encoding="utf-8"))
+    add_end_dates(result)
+    add_entries_info(result)
+    with open(OUT, "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, separators=(",", ":"))
+    today = datetime.date.today().isoformat()
+    future = [r for r in result if r["date"] >= today]
+    print(
+        "extras updated: future", len(future),
+        "withClose", sum(1 for r in future if r.get("entriesClose")),
+        "status", {s: sum(1 for r in future if r.get("entriesStatus") == s) for s in set(r.get("entriesStatus") for r in future)},
+        "multiDay", sum(1 for r in result if r.get("endDate")),
+    )
+
+
 def main():
+    if "--extras-only" in sys.argv:
+        extras_only()
+        return
     gaz = build_gazetteer()
     province_region = gaz[3]
     races = {}
@@ -408,6 +506,8 @@ def main():
         r["level"] = level_code(r["interest"])
         result.append(r)
     result.sort(key=lambda r: (r["date"], r["name"]))
+    add_end_dates(result)
+    add_entries_info(result)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, separators=(",", ":"))

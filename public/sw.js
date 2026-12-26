@@ -1,5 +1,8 @@
-/* OriCal service worker: offline shell for the installable app. */
-const CACHE = "orical-shell-v4";
+/* OriCal service worker: offline shell, tiles and results cache. */
+const CACHE = "orical-shell-v5";
+const TILE_CACHE = "orical-tiles-v1";
+const API_CACHE = "orical-api-v1";
+const MAX_TILES = 900;
 const CORE = [
   "/",
   "/manifest.webmanifest",
@@ -22,7 +25,13 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => ![CACHE, TILE_CACHE, API_CACHE].includes(k))
+            .map((k) => caches.delete(k)),
+        ),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -36,13 +45,63 @@ self.addEventListener("message", (event) => {
   }
 });
 
+async function trimCache(name, max) {
+  const cache = await caches.open(name);
+  const keys = await cache.keys();
+  if (keys.length <= max) return;
+  for (const req of keys.slice(0, keys.length - max)) {
+    await cache.delete(req);
+  }
+}
+
+function cacheTile(req) {
+  return fetch(req)
+    .then((res) => {
+      if (res && (res.ok || res.type === "opaque")) {
+        const copy = res.clone();
+        caches
+          .open(TILE_CACHE)
+          .then((cache) => cache.put(req, copy))
+          .then(() => trimCache(TILE_CACHE, MAX_TILES))
+          .catch(() => {});
+      }
+      return res;
+    })
+    .catch(() => caches.match(req).then((hit) => hit || Response.error()));
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+
+  // Map tiles (cross-origin): cache first, then network, so viewed areas stay available offline.
+  if (url.hostname === "tile.openstreetmap.org") {
+    event.respondWith(caches.match(req).then((hit) => hit || cacheTile(req)));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
-  // Live data (results, map tiles are cross-origin anyway): always go to the network first.
-  if (url.pathname.startsWith("/api/")) return;
+
+  // Results API: network first, cached copy when offline.
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches
+              .open(API_CACHE)
+              .then((cache) => cache.put(req, copy))
+              .catch(() => {});
+          }
+          return res;
+        })
+        .catch(() =>
+          caches.match(req).then((hit) => hit || Response.json({ available: false, classes: [], total: 0 })),
+        ),
+    );
+    return;
+  }
 
   // Page navigations: network first, cached shell when offline.
   if (req.mode === "navigate") {
@@ -58,12 +117,34 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Search shards: network first, cached copy when offline.
+  if (url.pathname.startsWith("/search/")) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit || Response.error())),
+    );
+    return;
+  }
+
   // Static assets and build chunks: cache first.
   event.respondWith(
     caches.match(req).then((hit) => {
       if (hit) return hit;
       return fetch(req).then((res) => {
-        if (res.ok && (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/fonts/") || url.pathname === "/manifest.webmanifest")) {
+        if (
+          res.ok &&
+          (url.pathname.startsWith("/_next/static/") ||
+            url.pathname.startsWith("/icons/") ||
+            url.pathname.startsWith("/fonts/") ||
+            url.pathname === "/manifest.webmanifest")
+        ) {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put(req, copy)).catch(() => {});
         }

@@ -2,13 +2,23 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Race, RaceResults } from "@/lib/types";
-import { STATUS_LABELS, formatDateLong, normalizeText, raceLevelLabel, relativeLabel } from "@/lib/format";
+import {
+  STATUS_LABELS,
+  entriesInfo,
+  formatDateLong,
+  formatDateShort,
+  normalizeText,
+  raceLevelLabel,
+  relativeLabel,
+} from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
 
 type Props = {
   race: Race;
   today: string;
   onClose: () => void;
+  favorite: boolean;
+  onToggleFavorite: () => void;
 };
 
 type Row = {
@@ -20,7 +30,7 @@ type Row = {
   club: string;
 };
 
-export default function RaceDetail({ race, today, onClose }: Props) {
+export default function RaceDetail({ race, today, onClose, favorite, onToggleFavorite }: Props) {
   const [data, setData] = useState<RaceResults | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -31,6 +41,13 @@ export default function RaceDetail({ race, today, onClose }: Props) {
 
   const past = race.date < today;
   const rel = relativeLabel(race.date, today);
+  const ent = entriesInfo(race, today);
+  const multiDay = Boolean(race.endDate && race.endDate > race.date);
+  const navTarget =
+    race.lat != null && race.lng != null
+      ? `${race.lat},${race.lng}`
+      : [race.place, race.province, race.region, "Italia"].filter(Boolean).join(", ");
+  const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(navTarget)}`;
 
   useEffect(() => {
     setData(null);
@@ -127,6 +144,9 @@ export default function RaceDetail({ race, today, onClose }: Props) {
             {race.level && <span className="tag tag-level">{raceLevelLabel(race)}</span>}
             {race.school && <span className="tag tag-level">Scuole</span>}
             {race.relay && <span className="tag tag-level">Staffetta</span>}
+            {multiDay && race.endDate && (
+              <span className="tag tag-level">Fino al {formatDateShort(race.endDate)}</span>
+            )}
           </div>
           <h2>{race.name}</h2>
           <p className="detail-date">
@@ -137,6 +157,7 @@ export default function RaceDetail({ race, today, onClose }: Props) {
             {race.place || race.province}
             {race.region && <span className="detail-region"> · {race.region}</span>}
           </p>
+          {ent && <p className={`detail-entries tone-${ent.tone}`}>{ent.text}</p>}
           {race.geo && race.geo !== "place" && (
             <p className="detail-geo">
               {race.geo === "province"
@@ -149,12 +170,23 @@ export default function RaceDetail({ race, today, onClose }: Props) {
         <div className="detail-links">
           <button
             type="button"
+            className={`fav-link${favorite ? " active" : ""}`}
+            onClick={onToggleFavorite}
+            title={favorite ? "Rimuovi dalle mie gare" : "Salva nelle mie gare"}
+          >
+            {favorite ? "★ Nelle mie gare" : "☆ Salva nelle mie gare"}
+          </button>
+          <button
+            type="button"
             className={`cal-link${saved ? " saved" : ""}`}
             onClick={saveToCalendar}
             title="Salva questa gara nel calendario"
           >
             {saved ? "✓ Salvata in calendario" : "＋ Aggiungi al calendario"}
           </button>
+          <a className="nav-link" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+            ➤ Naviga ↗
+          </a>
           <a href={fisoRaceUrl} target="_blank" rel="noopener noreferrer">
             Scheda FISO ↗
           </a>

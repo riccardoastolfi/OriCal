@@ -16,6 +16,10 @@ export type Race = {
   lat: number | null;
   lng: number | null;
   geo: "place" | "area" | "province" | null;
+  endDate?: string; // last day of a multi-day event
+  entriesOpen?: string; // YYYY-MM-DD, online entries opening date (FISO)
+  entriesClose?: string; // YYYY-MM-DD, online entries closing date (FISO)
+  entriesStatus?: string; // "aperte" | "chiuse" | "non-attive"
 };
 
 export type ResultEntry = {

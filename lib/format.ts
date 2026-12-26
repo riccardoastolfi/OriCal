@@ -127,3 +127,58 @@ export function normalizeText(s: string) {
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 }
+
+/** Saturday and Sunday of the current weekend (the current one if today is Sat/Sun). */
+export function weekendDates(today: string) {
+  const [y, m, d] = today.split("-").map(Number);
+  const cur = new Date(Date.UTC(y, m - 1, d));
+  const dow = cur.getUTCDay();
+  const shift = dow === 0 ? -1 : 6 - dow;
+  const sat = new Date(Date.UTC(y, m - 1, d + shift));
+  const sun = new Date(Date.UTC(sat.getUTCFullYear(), sat.getUTCMonth(), sat.getUTCDate() + 1));
+  const fmt = (dt: Date) =>
+    `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+  return { saturday: fmt(sat), sunday: fmt(sun) };
+}
+
+export type EntriesTone = "open" | "soon" | "closed" | "idle";
+
+/** Online entries summary for a race, from the FISO race page data. */
+export function entriesInfo(race: Race, today: string): { text: string; short: string; tone: EntriesTone } | null {
+  const status = race.entriesStatus;
+  const close = race.entriesClose;
+  const open = race.entriesOpen;
+  if (!status && !close && !open) return null;
+
+  const daysToClose = close ? daysFromToday(close, today) : null;
+
+  if (status === "aperte" || (status !== "non-attive" && daysToClose != null && daysToClose >= 0 && race.date >= today)) {
+    if (close) {
+      const short = formatDateShort(close).replace(/ \d{4}$/, "");
+      if (daysToClose === 0) return { text: "Iscrizioni chiudono oggi", short: "Iscr. oggi", tone: "soon" };
+      if (daysToClose === 1) return { text: "Iscrizioni chiudono domani", short: "Iscr. domani", tone: "soon" };
+      if (daysToClose != null && daysToClose > 1 && daysToClose <= 7)
+        return { text: `Iscrizioni aperte, chiudono tra ${daysToClose} giorni (${formatDateShort(close)})`, short: `Iscr. tra ${daysToClose} gg`, tone: "soon" };
+      return { text: `Iscrizioni online aperte fino al ${formatDateShort(close)}`, short: `Iscr. fino ${short}`, tone: "open" };
+    }
+    return { text: "Iscrizioni online aperte", short: "Iscr. aperte", tone: "open" };
+  }
+
+  if (status === "chiuse" || (daysToClose != null && daysToClose < 0)) {
+    return {
+      text: close ? `Iscrizioni online chiuse il ${formatDateShort(close)}` : "Iscrizioni online chiuse",
+      short: "Iscr. chiuse",
+      tone: "closed",
+    };
+  }
+
+  if (status === "non-attive") {
+    if (open && daysFromToday(open, today) > 0) {
+      const from = formatDateShort(open).replace(/ \d{4}$/, "");
+      return { text: `Iscrizioni online dal ${formatDateShort(open)}`, short: `Iscr. dal ${from}`, tone: "idle" };
+    }
+    return { text: "Iscrizioni online non ancora attive", short: "Iscr. non attive", tone: "idle" };
+  }
+
+  return null;
+}
