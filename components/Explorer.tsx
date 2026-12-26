@@ -15,6 +15,7 @@ import {
   yearList,
 } from "@/lib/format";
 import RaceDetail from "./RaceDetail";
+import RacesTable from "./RacesTable";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -31,6 +32,7 @@ type Props = {
 };
 
 type When = "all" | "future" | "past";
+type View = "map" | "table";
 type SortMode = "smart" | "desc" | "asc";
 type SchoolMode = "tutte" | "escludi" | "solo";
 
@@ -54,6 +56,7 @@ export default function Explorer({ races, today: serverToday }: Props) {
   const [today, setToday] = useState(serverToday);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
+  const [view, setView] = useState<View>("map");
 
   // Drawers
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -294,6 +297,10 @@ export default function Explorer({ races, today: serverToday }: Props) {
     setFiltersOpen(true);
     setListOpen(false);
   };
+  const switchView = (next: View) => {
+    setView(next);
+    if (next === "table") setListOpen(false);
+  };
   const openList = () => {
     setListOpen(true);
     setFiltersOpen(false);
@@ -328,7 +335,24 @@ export default function Explorer({ races, today: serverToday }: Props) {
         focusNonce={focusNonce}
         today={today}
         fitKey={filterKey}
+        hidden={view !== "map"}
       />
+
+      {view === "table" && (
+        <RacesTable
+          races={shown}
+          total={filtered.length}
+          hasMore={visible < filtered.length}
+          onMore={() => setVisible((v) => v + PAGE_SIZE * 2)}
+          sort={sort}
+          onSort={setSort}
+          today={today}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          activeFilters={activeFilters}
+          onResetFilters={resetFilters}
+        />
+      )}
 
       <header className="hud-top">
         <div className="brand">
@@ -393,6 +417,25 @@ export default function Explorer({ races, today: serverToday }: Props) {
         </div>
         <button type="button" className="arcade-btn yellow" onClick={openList}>
           ★ GARE ({filtered.length})
+        </button>
+      </div>
+
+      <div className="view-switch" role="group" aria-label="Tipo di vista">
+        <button
+          type="button"
+          className={view === "map" ? "active" : ""}
+          aria-pressed={view === "map"}
+          onClick={() => switchView("map")}
+        >
+          MAPPA
+        </button>
+        <button
+          type="button"
+          className={view === "table" ? "active" : ""}
+          aria-pressed={view === "table"}
+          onClick={() => switchView("table")}
+        >
+          TABELLA
         </button>
       </div>
 

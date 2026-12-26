@@ -16,11 +16,12 @@ type Props = {
   focusNonce: number;
   today: string;
   fitKey: string;
+  hidden?: boolean;
 };
 
 const ITALY_CENTER: [number, number] = [42.4, 12.5];
 
-export default function MapView({ races, selectedId, onSelect, focusNonce, today, fitKey }: Props) {
+export default function MapView({ races, selectedId, onSelect, focusNonce, today, fitKey, hidden }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastFitKeyRef = useRef<string | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -186,7 +187,7 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
   };
 
   return (
-    <div className="map-wrap">
+    <div className={`map-wrap${hidden ? " hidden" : ""}`} aria-hidden={hidden || undefined}>
       <div ref={containerRef} className="map-canvas" />
       <button type="button" className="map-reset" onClick={resetView} title="Inquadra le gare filtrate">
         Inquadra Italia

@@ -1,0 +1,147 @@
+"use client";
+
+import type { Race } from "@/lib/types";
+import { dateParts, raceLevelLabel, relativeLabel } from "@/lib/format";
+
+type SortMode = "smart" | "desc" | "asc";
+
+type Props = {
+  races: Race[];
+  total: number;
+  hasMore: boolean;
+  onMore: () => void;
+  sort: SortMode;
+  onSort: (s: SortMode) => void;
+  today: string;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  activeFilters: number;
+  onResetFilters: () => void;
+};
+
+export default function RacesTable({
+  races,
+  total,
+  hasMore,
+  onMore,
+  sort,
+  onSort,
+  today,
+  selectedId,
+  onSelect,
+  activeFilters,
+  onResetFilters,
+}: Props) {
+  return (
+    <section className="table-view" aria-label="Elenco gare in tabella">
+      <div className="table-panel">
+        <div className="table-head">
+          <h2>
+            GARE IN TABELLA <span className="count">{total}</span>
+          </h2>
+          <label className="table-sort">
+            <span>ORDINA</span>
+            <select value={sort} onChange={(e) => onSort(e.target.value as SortMode)} aria-label="Ordinamento">
+              <option value="smart">PROSSIME PRIMA</option>
+              <option value="desc">PIÙ RECENTI</option>
+              <option value="asc">PIÙ VECCHIE</option>
+            </select>
+          </label>
+        </div>
+
+        {races.length === 0 ? (
+          <div className="empty table-empty">
+            <p>NESSUNA GARA CON QUESTI FILTRI.</p>
+            {activeFilters > 0 && (
+              <button type="button" className="px-btn red" onClick={onResetFilters}>
+                AZZERA FILTRI
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="table-scroll">
+            <table className="races-table">
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Gara</th>
+                  <th>Luogo</th>
+                  <th>Esito</th>
+                </tr>
+              </thead>
+              <tbody>
+                {races.map((race) => {
+                  const future = race.date >= today;
+                  const dp = dateParts(race.date);
+                  const rel = relativeLabel(race.date, today);
+                  const sub = [race.province, race.region].filter(Boolean).join(" · ");
+                  return (
+                    <tr
+                      key={race.id}
+                      className={`${future ? "future" : race.hasResults ? "with-res" : "past"}${
+                        selectedId === race.id ? " selected" : ""
+                      }`}
+                      tabIndex={0}
+                      onClick={() => onSelect(race.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onSelect(race.id);
+                        }
+                      }}
+                    >
+                      <td className="t-date">
+                        <span className="t-day">
+                          {dp.day} {dp.month}
+                        </span>
+                        <span className="t-year">{dp.year}</span>
+                        {rel && <span className="t-rel">{rel}</span>}
+                      </td>
+                      <td className="t-race">
+                        <span className="t-name">{race.name}</span>
+                        <span className="t-place-inline">
+                          {race.place || race.province || "—"}
+                          {sub ? ` · ${sub}` : ""}
+                        </span>
+                        <span className="race-chips">
+                          {race.disciplines.map((d) => (
+                            <span key={d} className="chip">
+                              {d}
+                            </span>
+                          ))}
+                          {race.level && <span className="chip chip-level">{raceLevelLabel(race)}</span>}
+                          {race.school && <span className="chip chip-school">Scuole</span>}
+                          {race.relay && <span className="chip">Staffetta</span>}
+                        </span>
+                      </td>
+                      <td className="t-place">
+                        <span className="t-place-main">{race.place || race.province || "—"}</span>
+                        {sub && <span className="t-place-sub">{sub}</span>}
+                      </td>
+                      <td className="t-status">
+                        {future ? (
+                          <span className="status status-future">In programma</span>
+                        ) : race.hasResults ? (
+                          <span className="status status-results">Risultati</span>
+                        ) : (
+                          <span className="status status-past">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {hasMore && (
+              <div className="table-more">
+                <button type="button" className="btn-more" onClick={onMore}>
+                  + ALTRE GARE ({total - races.length})
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
