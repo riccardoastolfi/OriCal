@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import type { Race } from "@/lib/types";
 import { dateParts, raceLevelLabel, relativeLabel } from "@/lib/format";
+import { downloadRaceIcs } from "@/lib/calendar";
 
 type SortMode = "smart" | "desc" | "asc";
 
@@ -32,6 +34,22 @@ export default function RacesTable({
   activeFilters,
   onResetFilters,
 }: Props) {
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const savedTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimer.current) window.clearTimeout(savedTimer.current);
+    };
+  }, []);
+
+  const saveToCalendar = (race: Race) => {
+    downloadRaceIcs(race);
+    setSavedId(race.id);
+    if (savedTimer.current) window.clearTimeout(savedTimer.current);
+    savedTimer.current = window.setTimeout(() => setSavedId(null), 2500);
+  };
+
   return (
     <section className="table-view" aria-label="Elenco gare in tabella">
       <div className="table-panel">
@@ -67,6 +85,9 @@ export default function RacesTable({
                   <th>Gara</th>
                   <th>Luogo</th>
                   <th>Esito</th>
+                  <th className="t-cal-col">
+                    <span className="t-cal-head">Calendario</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -126,6 +147,28 @@ export default function RacesTable({
                         ) : (
                           <span className="status status-past">—</span>
                         )}
+                      </td>
+                      <td className="t-cal">
+                        <button
+                          type="button"
+                          className={`cal-btn${savedId === race.id ? " saved" : ""}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            saveToCalendar(race);
+                          }}
+                          onKeyDown={(e) => e.stopPropagation()}
+                          aria-label={`Aggiungi ${race.name} al calendario`}
+                          title="Salva questa gara nel calendario"
+                        >
+                          {savedId === race.id ? (
+                            <span className="cal-label">✓ Salvata</span>
+                          ) : (
+                            <>
+                              <span aria-hidden="true">＋</span>
+                              <span className="cal-label">Calendario</span>
+                            </>
+                          )}
+                        </button>
                       </td>
                     </tr>
                   );

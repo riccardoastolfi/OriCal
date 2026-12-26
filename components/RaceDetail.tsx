@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Race, RaceResults } from "@/lib/types";
 import { STATUS_LABELS, formatDateLong, normalizeText, raceLevelLabel, relativeLabel } from "@/lib/format";
+import { downloadRaceIcs } from "@/lib/calendar";
 
 type Props = {
   race: Race;
@@ -25,6 +26,8 @@ export default function RaceDetail({ race, today, onClose }: Props) {
   const [error, setError] = useState(false);
   const [selectedClass, setSelectedClass] = useState("");
   const [athleteQuery, setAthleteQuery] = useState("");
+  const [saved, setSaved] = useState(false);
+  const savedTimer = useRef<number | null>(null);
 
   const past = race.date < today;
   const rel = relativeLabel(race.date, today);
@@ -66,6 +69,19 @@ export default function RaceDetail({ race, today, onClose }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimer.current) window.clearTimeout(savedTimer.current);
+    };
+  }, []);
+
+  const saveToCalendar = () => {
+    downloadRaceIcs(race);
+    setSaved(true);
+    if (savedTimer.current) window.clearTimeout(savedTimer.current);
+    savedTimer.current = window.setTimeout(() => setSaved(false), 2500);
+  };
 
   const q = normalizeText(athleteQuery.trim());
   const searching = q.length >= 2;
@@ -131,6 +147,14 @@ export default function RaceDetail({ race, today, onClose }: Props) {
         </div>
 
         <div className="detail-links">
+          <button
+            type="button"
+            className={`cal-link${saved ? " saved" : ""}`}
+            onClick={saveToCalendar}
+            title="Salva questa gara nel calendario"
+          >
+            {saved ? "✓ Salvata in calendario" : "＋ Aggiungi al calendario"}
+          </button>
           <a href={fisoRaceUrl} target="_blank" rel="noopener noreferrer">
             Scheda FISO ↗
           </a>

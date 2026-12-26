@@ -1122,6 +1122,48 @@ select {
   width: 150px;
 }
 
+.races-table thead th:nth-child(5) {
+  width: 132px;
+}
+
+.races-table tbody td.t-cal {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+.cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--pixel);
+  font-size: 8px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  padding: 6px 7px;
+  background: var(--gold);
+  color: #3a1f00;
+  border: 2px solid var(--line);
+  box-shadow: 2px 2px 0 var(--line);
+  cursor: pointer;
+}
+
+.cal-btn:hover {
+  filter: brightness(1.06);
+}
+
+.cal-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.cal-btn.saved {
+  background: var(--green);
+  color: #fff;
+}
+
 .races-table tbody tr {
   cursor: pointer;
   background: #fffdf5;
@@ -1439,7 +1481,8 @@ select {
   margin: 12px 0 4px;
 }
 
-.detail-links a {
+.detail-links a,
+.detail-links .cal-link {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1460,6 +1503,23 @@ select {
 
 .detail-links a:hover {
   background: #4ecb4e;
+}
+
+.detail-links .cal-link {
+  font-family: var(--pixel);
+  cursor: pointer;
+  background: var(--gold);
+  color: #3a1f00;
+  text-shadow: none;
+}
+
+.detail-links .cal-link:hover {
+  background: #ffd83d;
+}
+
+.detail-links .cal-link.saved {
+  background: var(--green);
+  color: #fff;
 }
 
 .detail-results {
@@ -1862,6 +1922,30 @@ select {
 
   .races-table thead th:nth-child(3),
   .races-table tbody td.t-place {
+    display: none;
+  }
+
+  .races-table thead th:nth-child(5) {
+    width: 42px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .t-cal-head {
+    display: none;
+  }
+
+  .races-table tbody td.t-cal {
+    padding-left: 2px;
+    padding-right: 4px;
+  }
+
+  .cal-btn {
+    padding: 6px 7px;
+    font-size: 9px;
+  }
+
+  .cal-btn .cal-label {
     display: none;
   }
 
