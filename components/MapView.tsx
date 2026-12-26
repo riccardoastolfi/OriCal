@@ -65,7 +65,7 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           getAllChildMarkers: () => Array<{ options?: { fillColor?: string } }>;
         }) => {
           const count = c.getChildCount();
-          const color = c.getAllChildMarkers()[0]?.options?.fillColor ?? "#15803d";
+          const color = c.getAllChildMarkers()[0]?.options?.fillColor ?? "#3cb33c";
           const size = count < 10 ? "small" : count < 50 ? "medium" : "large";
           const px = count < 10 ? 36 : count < 50 ? 42 : 48;
           return L.divIcon({
@@ -116,8 +116,8 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
       const marker = L.circleMarker([race.lat, race.lng], {
         radius: 7,
         weight: 2,
-        color: "#070a1c",
-        fillColor: isFuture ? "#ff7a18" : race.hasResults ? "#39ff14" : "#8b93b8",
+        color: "#1b0e05",
+        fillColor: isFuture ? "#e52521" : race.hasResults ? "#3cb33c" : "#b08d5b",
         fillOpacity: 1,
         className: `pin ${cls}`,
         bubblingMouseEvents: false,
@@ -156,7 +156,7 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
       marker.setStyle({
         radius: isSel ? 10 : 7,
         weight: isSel ? 3 : 2,
-        color: isSel ? "#ffe600" : "#070a1c",
+        color: isSel ? "#ffd93b" : "#1b0e05",
       });
       if (isSel && marker.bringToFront) marker.bringToFront();
     }
@@ -188,17 +188,6 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
   return (
     <div className="map-wrap">
       <div ref={containerRef} className="map-canvas" />
-      <div className="map-legend">
-        <span>
-          <i className="dot dot-future" /> In programma
-        </span>
-        <span>
-          <i className="dot dot-past-results" /> Con risultati
-        </span>
-        <span>
-          <i className="dot dot-past" /> Senza risultati
-        </span>
-      </div>
       <button type="button" className="map-reset" onClick={resetView} title="Inquadra le gare filtrate">
         Inquadra Italia
       </button>

@@ -1,5 +1,5 @@
 /* OriCal service worker: offline shell for the installable app. */
-const CACHE = "orical-shell-v2";
+const CACHE = "orical-shell-v3";
 const CORE = [
   "/",
   "/manifest.webmanifest",

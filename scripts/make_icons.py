@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Generate pixel-art PWA icons (PNG) with no external dependencies."""
 
-import math
 import os
 import struct
 import zlib
@@ -9,45 +8,63 @@ import zlib
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "public", "icons")
 os.makedirs(OUT, exist_ok=True)
 
-BG = (13, 18, 48, 255)
-BG2 = (23, 30, 72, 255)
-NEON = (57, 255, 20, 255)
-ORANGE = (255, 107, 26, 255)
-CYAN = (0, 229, 255, 255)
+SKY = (92, 148, 252, 255)
+SKY2 = (124, 172, 255, 255)
 WHITE = (255, 255, 255, 255)
-DARK = (8, 12, 32, 255)
+GREEN = (60, 179, 60, 255)
+GREEN_LT = (110, 212, 110, 255)
+GREEN_DK = (31, 122, 42, 255)
+BROWN = (27, 14, 5, 255)
+RED = (229, 37, 33, 255)
+RED_DK = (163, 19, 15, 255)
+GOLD = (248, 184, 0, 255)
+GOLD_LT = (255, 224, 102, 255)
+GOLD_DK = (200, 120, 0, 255)
+
+# Tiny pixel art: a Mario-style "? block" floating over green hills.
+# 16x16 grid of palette keys.
+ART = [
+    "SSSSSSSSSSSSSSSS",
+    "SSWWWSSSSSSSSSSS",
+    "SWWWWWWWSSSSSSSS",
+    "SSWWWSSkYYkYYkSS",
+    "SSSSSSkYLLYYLLkS",
+    "SSSSSSkYYYYgyYkS",
+    "SSSSSSkYYgYYgYkS",
+    "SSSSSSkYYYgYYYkS",
+    "SSSSSSkYYYgYYYkS",
+    "SSSSSSkYYgYYYYkS",
+    "SSSSGGkYgYYYYYkS",
+    "SSSGGGGkYYYYYkSS",
+    "SSGGGGkYYgYYkGGS",
+    "SGGGGGGkYkkkGGGS",
+    "GGGGGGGGGGGGGGGG",
+    "GgGGGGgGGGGgGGgG",
+]
+
+PAL = {
+    "S": SKY,
+    "W": WHITE,
+    "G": GREEN,
+    "g": GREEN_DK,
+    "k": BROWN,
+    "Y": GOLD,
+    "L": GOLD_LT,
+    "y": GOLD_DK,
+}
 
 
 def px(x, y):
-    """Return RGBA for a 32x32 pixel-art compass icon."""
-    if x <= 0 or y <= 0 or x >= 31 or y >= 31:
-        return NEON if (1 <= x <= 30 and 1 <= y <= 30) else DARK
-    dx, dy = x - 15.5, y - 15.5
-    dist = math.hypot(dx, dy)
-    # outer ring
-    if 10.2 <= dist <= 12.2:
-        return NEON
-    # cardinal ticks
-    if dist <= 9.5 and (abs(dx) < 0.8 or abs(dy) < 0.8) and dist >= 6.2:
-        return CYAN
-    # needle: NE half orange, SW half white
-    if dist <= 9.5:
-        if abs(dx - dy * -1) <= 0.9 and dx < 0 and dy > 0:
-            return WHITE
-        if abs(dx - (-dy)) <= 0.9 or abs(dx + dy) <= 0.9:
-            if dx * dy < 0:
-                return ORANGE
-            if dx * dy > 0:
-                return CYAN if dist < 3 else (120, 160, 200, 255)
-    if dist <= 1.6:
-        return WHITE
-    return BG if (x + y) % 2 == 0 else BG2
+    """Return RGBA for the 16x16 pixel-art icon."""
+    if 0 <= x < 16 and 0 <= y < 16:
+        return PAL[ART[y][x]]
+    return SKY if (x + y) % 2 == 0 else SKY2
 
 
 def make_png(size, path, pad=0):
-    """Render the 32x32 art scaled to size, with optional transparent padding."""
+    """Render the 16x16 art scaled to size, with optional transparent padding."""
     inner = size - 2 * pad
-    scale = inner / 32.0
+    scale = inner / 16.0
     rows = []
     for y in range(size):
         row = bytearray([0])

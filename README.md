@@ -1,7 +1,7 @@
 # OriCal
 
 Calendario facile delle gare FISO di orienteering ([fiso.it/gare](https://www.fiso.it/gare)):
-gare passate e future sulla mappa dell'Italia, con filtri e risultati ufficiali. Grafica arcade anni '90.
+gare passate e future sulla mappa dell'Italia, con filtri e risultati ufficiali. Grafica pixel in stile Super Mario.
 Installabile come app (PWA).
 
 ## Cosa fa
