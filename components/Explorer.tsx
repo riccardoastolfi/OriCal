@@ -61,7 +61,7 @@ export default function Explorer({ races, today: serverToday }: Props) {
 
   // FISO filters
   const [query, setQuery] = useState("");
-  const [when, setWhen] = useState<When>("all");
+  const [when, setWhen] = useState<When>("future");
   const [disciplines, setDisciplines] = useState<string[]>(ALL_DISCIPLINES);
   const [levels, setLevels] = useState<string[]>(ALL_LEVELS);
   const [year, setYear] = useState("all");

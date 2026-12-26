@@ -110,16 +110,33 @@ def norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
+# Generic words that must not be used as a place match on their own.
+STOP = {
+    "parco", "parchi", "campo", "campi", "sportivo", "sportiva", "lago", "laghi", "monte", "monti",
+    "bosco", "boschi", "pineta", "via", "piazza", "piazzale", "loc", "localita", "area", "zona",
+    "centro", "stadio", "impianto", "riserva", "valle", "fiume", "torrente", "chiesa", "santuario",
+    "castello", "villa", "tenuta", "agriturismo", "rifugio", "passo", "colle", "piana", "pian",
+    "della", "delle", "dello", "degli", "dei", "del", "presso", "citta", "nuova", "vecchia", "alta",
+    "bassa", "nord", "sud", "ovest", "est", "san", "santa", "sant", "madonna", "borgo", "casa",
+    "case", "molino", "fontana", "fonte", "torre", "ponte", "porto", "isola", "isole", "costa",
+    "selva", "foresta", "prato", "prati", "vigna", "cava", "quota", "percorso", "partenza", "arrivo",
+    "ritrovo", "palestra", "scuola", "oratorio", "circolo", "club", "azienda", "fattoria", "malga",
+    "alpe", "baita", "casera", "cascina", "corte", "cortile", "societa", "comune", "provinciale",
+    "nazionale", "regionale", "comunale", "strada", "viale", "vicolo", "largo", "localita", "alpeggio",
+    "quota", "punto", "ritrovo", "park", "centro", "civico", "scuole", "media", "elementare", "liceo",
+}
+
+
 def build_gazetteer():
     txt = load_geonames()
     places = {}  # (name, province) -> (score, lat, lng)
-    province_capitals = {}
-    all_names = {}  # name -> (score, lat, lng, province)
+    province_capitals = {}  # province -> (score, lat, lng)
+    all_names = {}  # name -> list of (score, lat, lng, province)
 
-    def put(table, key, score, lat, lng, extra=None):
+    def put(table, key, score, lat, lng):
         cur = table.get(key)
         if cur is None or score > cur[0]:
-            table[key] = (score, lat, lng) if extra is None else (score, lat, lng, extra)
+            table[key] = (score, lat, lng)
 
     for line in open(txt, encoding="utf-8"):
         f = line.rstrip("\n").split("\t")
@@ -150,9 +167,24 @@ def build_gazetteer():
                 continue
             if prov:
                 put(places, (n, prov), score, lat, lng)
-            put(all_names, n, score, lat, lng, prov)
-        if code == "PPLA" and prov:
-            province_capitals[prov] = (float(f[4]), float(f[5]))
+            all_names.setdefault(n, []).append((score, lat, lng, prov))
+        # Province / region capitals: PPLA (region), PPLA2 (province), PPLC (country).
+        if code in ("PPLC", "PPLA", "PPLA2") and prov:
+            cur = province_capitals.get(prov)
+            if cur is None or score > cur[0]:
+                province_capitals[prov] = (score, lat, lng)
+
+    # Fallback capitals from smaller admin seats when no PPLA/PPLA2 exists.
+    for name, hits in all_names.items():
+        for score, lat, lng, prov in hits:
+            if not prov:
+                continue
+            cur = province_capitals.get(prov)
+            if cur is None:
+                province_capitals[prov] = (score, lat, lng)
+
+    for hits in all_names.values():
+        hits.sort(key=lambda h: h[0], reverse=True)
 
     comuni_path = cached_download(
         "comuni.json",
@@ -168,23 +200,50 @@ def build_gazetteer():
     return places, all_names, province_capitals, province_region
 
 
+def _find_name(name, province, region, all_names, places, prov_region, same_region=False):
+    """Find a gazetteer point for a name, constrained to the province (or region)."""
+    if province and (name, province) in places:
+        _, lat, lng = places[(name, province)]
+        return lat, lng
+    hits = all_names.get(name)
+    if not hits:
+        return None
+    if province:
+        for score, lat, lng, prov in hits:
+            if prov == province:
+                return lat, lng
+        if same_region and region:
+            for score, lat, lng, prov in hits:
+                if prov_region.get(prov) == region:
+                    return lat, lng
+        return None
+    if region:
+        for score, lat, lng, prov in hits:
+            if prov_region.get(prov) == region:
+                return lat, lng
+        return None
+    # No province and no region info: only trust a well-known place.
+    if hits[0][0] >= 20_000_000:
+        return hits[0][1], hits[0][2]
+    return None
+
+
 def geocode(place, province, gaz):
-    places, all_names, province_capitals, _ = gaz
+    places, all_names, province_capitals, prov_region = gaz
+    region = prov_region.get(province, "")
     base = norm(re.sub(r"\([A-Z]{2}\)", " ", place))
     parts = re.split(r" - |,| / | ovest| est", base)
     cands = [base] + [p.strip() for p in parts if p.strip()]
 
+    # 1) Exact match on the whole string or one of its parts, inside the province.
     for c in cands:
-        if province and (c, province) in places:
-            s, lat, lng = places[(c, province)]
-            return lat, lng, "place"
+        if not c:
+            continue
+        hit = _find_name(c, province, region, all_names, places, prov_region)
+        if hit:
+            return hit[0], hit[1], "place"
 
-    for c in cands:
-        if (c, "") in places:
-            s, lat, lng = places[(c, "")]
-            return lat, lng, "place"
-
-    # substring match: find the longest gazetteer name contained in the place
+    # 2) Longest gazetteer name contained in the place text, inside the province.
     for c in cands:
         tokens = c.split()
         if not tokens:
@@ -192,29 +251,31 @@ def geocode(place, province, gaz):
         for size in range(len(tokens), 0, -1):
             for i in range(0, len(tokens) - size + 1):
                 phrase = " ".join(tokens[i:i + size])
-                if len(phrase) < 4:
+                if len(phrase) < 3 or phrase in STOP:
                     continue
-                if (phrase, province) in places:
-                    s, lat, lng = places[(phrase, province)]
-                    return lat, lng, "place"
-                hit = all_names.get(phrase)
-                if hit and hit[3] == province:
-                    return hit[1], hit[2], "place"
-    for c in cands:
-        tokens = c.split()
-        if not tokens:
-            continue
-        for size in range(len(tokens), 0, -1):
-            for i in range(0, len(tokens) - size + 1):
-                phrase = " ".join(tokens[i:i + size])
-                if len(phrase) < 4:
-                    continue
-                hit = all_names.get(phrase)
+                hit = _find_name(phrase, province, region, all_names, places, prov_region)
                 if hit:
-                    return hit[1], hit[2], "area"
+                    return hit[0], hit[1], "place"
 
+    # 3) Area or locality name inside the same province (or region when the race has no province).
+    for c in cands:
+        tokens = c.split()
+        if not tokens:
+            continue
+        for size in range(len(tokens), 0, -1):
+            for i in range(0, len(tokens) - size + 1):
+                phrase = " ".join(tokens[i:i + size])
+                if len(phrase) < 4 or phrase in STOP:
+                    continue
+                if not province and not region:
+                    continue
+                hit = _find_name(phrase, province, region, all_names, places, prov_region, same_region=False)
+                if hit:
+                    return hit[0], hit[1], "area"
+
+    # 4) Fallback: province capital.
     if province in province_capitals:
-        lat, lng = province_capitals[province]
+        _, lat, lng = province_capitals[province]
         return lat, lng, "province"
     return None, None, None
 
@@ -261,6 +322,7 @@ def parse_list(page):
         sm = re.match(r"INTERESSE:\s*(.*?)\s*\|\s*LUOGO:\s*(.*)", small_txt)
         interest = re.sub(r"\s+", " ", sm.group(1)) if sm else ""
         place = re.sub(r"\s+", " ", sm.group(2)).strip() if sm else ""
+        place = re.sub(r"\s*-\s*SCOLASTICA\s*$", "", place, flags=re.I).strip()
         place = re.sub(r"\s*\(([A-Z]{2})\)\s*\(([A-Z]{2})\)\s*$", r" (\1)", place)
         pm = re.search(r"\(([A-Z]{2})\)\s*$", place)
         province = pm.group(1) if pm else ""

@@ -18,10 +18,10 @@
   --panel-2: #ffe9ad;
   --panel-3: #ffd86b;
   --ink: #2a1608;
-  --muted: #6b4520;
-  --dim: #9a7a52;
+  --muted: #4f3010;
+  --dim: #7a5a34;
   --line: #1b0e05;
-  --cyan: #1e7fe0;
+  --cyan: #1565c0;
   --green: #3cb33c;
   --green-deep: #1f7a2a;
   --yellow: #ffd93b;
@@ -91,12 +91,12 @@ select {
   justify-content: center;
   gap: 6px;
   font-family: var(--pixel);
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.4;
   letter-spacing: 0.02em;
   text-transform: uppercase;
   text-decoration: none;
-  padding: 10px 12px;
+  padding: 11px 13px;
   border: 3px solid var(--line);
   border-radius: 0;
   background: var(--gold);
@@ -200,22 +200,21 @@ select {
 .brand h1 {
   margin: 0;
   font-family: var(--pixel);
-  font-size: 15px;
-  letter-spacing: 0.04em;
+  font-size: 17px;
+  letter-spacing: 0.08em;
   color: var(--red);
   text-shadow:
     2px 0 0 #fff,
     -2px 0 0 #fff,
     0 2px 0 #fff,
-    0 -2px 0 #fff,
-    3px 3px 0 var(--line);
-  line-height: 1.25;
+    0 -2px 0 #fff;
+  line-height: 1.3;
 }
 
 .brand p {
   margin: 4px 0 0;
   font-family: var(--retro);
-  font-size: 15px;
+  font-size: 17px;
   letter-spacing: 0.04em;
   color: var(--muted);
   white-space: nowrap;
@@ -230,16 +229,16 @@ select {
   box-shadow:
     inset 0 3px 0 #fff,
     5px 5px 0 var(--line);
-  padding: 10px 12px;
+  padding: 10px 14px;
   font-family: var(--pixel);
-  font-size: 7px;
-  line-height: 1.5;
+  font-size: 9px;
+  line-height: 1.6;
   color: var(--cyan);
   white-space: nowrap;
 }
 
 .hud-stats b {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--ink);
 }
 
@@ -289,7 +288,7 @@ select {
 .arcade-btn {
   position: relative;
   font-family: var(--pixel);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.4;
   text-transform: uppercase;
   padding: 15px 18px;
@@ -364,9 +363,9 @@ select {
   box-shadow:
     inset 0 3px 0 #fff,
     4px 4px 0 var(--line);
-  padding: 9px 12px;
+  padding: 10px 13px;
   font-family: var(--pixel);
-  font-size: 7px;
+  font-size: 9px;
   color: var(--ink);
   white-space: nowrap;
 }
@@ -427,7 +426,7 @@ select {
   bottom: 86px;
   z-index: 1100;
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1.4;
   text-transform: uppercase;
   padding: 10px 12px;
@@ -457,7 +456,7 @@ select {
 }
 
 .leaflet-tile-pane {
-  filter: saturate(1.45) contrast(1.05) brightness(1.03);
+  filter: saturate(1.12) contrast(1.0) brightness(1.04);
 }
 
 .leaflet-control-attribution {
@@ -503,8 +502,8 @@ select {
   border-radius: 0 !important;
   box-shadow: 3px 3px 0 var(--line) !important;
   font-family: var(--retro) !important;
-  font-size: 18px !important;
-  padding: 6px 9px !important;
+  font-size: 20px !important;
+  padding: 7px 10px !important;
   opacity: 1 !important;
 }
 
@@ -514,7 +513,7 @@ select {
 
 .pin-tooltip b {
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1.6;
   color: var(--red);
   display: inline-block;
@@ -528,7 +527,7 @@ select {
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.35);
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
   text-align: center;
 }
 
@@ -544,25 +543,25 @@ select {
   color: #fff;
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
 }
 
 .marker-cluster-small,
 .marker-cluster-small div {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
 }
 
 .marker-cluster-medium,
 .marker-cluster-medium div {
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
 }
 
 .marker-cluster-large,
 .marker-cluster-large div {
-  width: 50px;
-  height: 50px;
+  width: 52px;
+  height: 52px;
 }
 
 /* ---------- Drawers ---------- */
@@ -621,7 +620,7 @@ select {
 .drawer-head h2 {
   margin: 0;
   font-family: var(--pixel);
-  font-size: 13px;
+  font-size: 14px;
   color: #fff;
   text-shadow: 2px 2px 0 var(--red-deep);
   letter-spacing: 0.04em;
@@ -664,7 +663,7 @@ select {
 .fgroup h3 {
   margin: 0 0 7px;
   font-family: var(--pixel);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.05em;
   color: var(--red);
   text-transform: uppercase;
@@ -703,9 +702,9 @@ select {
   border-radius: 0;
   background: #fff;
   color: var(--muted);
-  padding: 10px 4px;
+  padding: 11px 4px;
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1.4;
   cursor: pointer;
   box-shadow: 2px 2px 0 var(--line);
@@ -780,7 +779,7 @@ select {
 
 .select-grid label > span {
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
   letter-spacing: 0.04em;
   color: var(--cyan);
   text-transform: uppercase;
@@ -818,21 +817,23 @@ select {
 /* ---------- Race list ---------- */
 .list-tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 9px 12px;
   border-bottom: 4px solid var(--line);
   background: var(--panel-2);
   font-family: var(--retro);
-  font-size: 16px;
+  font-size: 18px;
   color: var(--muted);
   flex-shrink: 0;
 }
 
 .list-tools select {
   width: auto;
-  font-size: 16px;
+  flex-shrink: 0;
+  font-size: 17px;
   padding: 6px 6px;
 }
 
@@ -881,7 +882,7 @@ select {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  width: 58px;
+  width: 60px;
   flex-shrink: 0;
   padding: 6px 0;
   background: var(--cyan);
@@ -892,17 +893,17 @@ select {
 }
 
 .date-badge .day {
-  font-size: 13px;
+  font-size: 14px;
   color: #fff;
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35);
 }
 
 .date-badge .month {
-  font-size: 7px;
+  font-size: 8px;
 }
 
 .date-badge .year {
-  font-size: 7px;
+  font-size: 8px;
   color: #dbe9ff;
 }
 
@@ -931,7 +932,7 @@ select {
 }
 
 .race-meta {
-  font-size: 17px;
+  font-size: 18px;
   color: var(--muted);
 }
 
@@ -944,9 +945,9 @@ select {
 
 .chip {
   font-family: var(--pixel);
-  font-size: 7px;
-  line-height: 1.3;
-  padding: 4px 6px;
+  font-size: 8px;
+  line-height: 1.4;
+  padding: 4px 7px;
   border: 2px solid var(--line);
   background: var(--panel-2);
   color: #5a3600;
@@ -971,7 +972,7 @@ select {
 .btn-more {
   margin: 6px auto 4px;
   font-family: var(--pixel);
-  font-size: 9px;
+  font-size: 10px;
   padding: 11px 14px;
   background: var(--gold);
   color: #3a1f00;
@@ -985,7 +986,7 @@ select {
   padding: 26px 12px;
   color: var(--muted);
   font-family: var(--pixel);
-  font-size: 9px;
+  font-size: 10px;
   line-height: 2;
   display: flex;
   flex-direction: column;
@@ -1057,9 +1058,9 @@ select {
 
 .tag {
   font-family: var(--pixel);
-  font-size: 7px;
+  font-size: 8px;
   line-height: 1.4;
-  padding: 4px 6px;
+  padding: 4px 7px;
   border: 2px solid var(--line);
   letter-spacing: 0.02em;
   color: #fff;
@@ -1088,10 +1089,10 @@ select {
 .detail-head h2 {
   margin: 6px 0 10px;
   font-family: var(--pixel);
-  font-size: 12px;
-  line-height: 1.75;
-  color: var(--red);
-  text-shadow: 1px 1px 0 #fff, 2px 2px 0 var(--line);
+  font-size: 13px;
+  line-height: 1.8;
+  color: #a3130f;
+  text-shadow: 1px 1px 0 var(--panel-3);
 }
 
 .detail-date,
@@ -1114,7 +1115,7 @@ select {
   margin: 8px 0 0;
   display: inline-block;
   font-family: var(--retro);
-  font-size: 17px;
+  font-size: 18px;
   color: var(--muted);
   background: var(--panel-2);
   border: 2px dashed var(--brick);
@@ -1133,11 +1134,11 @@ select {
   align-items: center;
   gap: 4px;
   font-family: var(--pixel);
-  font-size: 8px;
+  font-size: 9px;
   line-height: 1.4;
   text-decoration: none;
   text-transform: uppercase;
-  padding: 8px 10px;
+  padding: 9px 11px;
   background: var(--green);
   color: #fff;
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.35);
@@ -1160,7 +1161,7 @@ select {
 .detail-results h3 {
   margin: 0 0 10px;
   font-family: var(--pixel);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--cyan);
   letter-spacing: 0.04em;
 }
@@ -1215,7 +1216,7 @@ select {
   box-shadow: 2px 2px 0 var(--line);
   color: var(--ink);
   font-family: var(--retro);
-  font-size: 18px;
+  font-size: 19px;
   outline: none;
 }
 
@@ -1239,7 +1240,7 @@ select {
 .results-summary {
   margin: 4px 0 8px;
   font-family: var(--retro);
-  font-size: 18px;
+  font-size: 19px;
   color: var(--muted);
 }
 
@@ -1251,13 +1252,13 @@ select {
 
 .results-row {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 88px;
+  grid-template-columns: 44px minmax(0, 1fr) 90px;
   gap: 8px;
   align-items: center;
-  padding: 7px 8px;
+  padding: 8px 8px;
   border-bottom: 2px solid #ecd9a8;
   font-family: var(--retro);
-  font-size: 19px;
+  font-size: 20px;
   color: var(--ink);
 }
 
@@ -1268,7 +1269,7 @@ select {
 .results-header {
   background: var(--panel-2);
   font-family: var(--pixel);
-  font-size: 7px;
+  font-size: 8px;
   letter-spacing: 0.05em;
   color: var(--muted);
   padding: 8px;
@@ -1301,13 +1302,13 @@ select {
 
 .res-pos {
   font-family: var(--pixel);
-  font-size: 9px;
+  font-size: 10px;
   text-align: center;
 }
 
 .res-code {
   font-family: var(--pixel);
-  font-size: 7px;
+  font-size: 8px;
   text-decoration: none;
   cursor: help;
   background: var(--red);
@@ -1329,13 +1330,13 @@ select {
 
 .res-class {
   font-family: var(--pixel);
-  font-size: 7px;
+  font-size: 8px;
   color: var(--red);
   margin-top: 3px;
 }
 
 .res-club {
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.1;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -1346,13 +1347,13 @@ select {
   text-align: right;
   color: var(--cyan);
   white-space: nowrap;
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1.2;
 }
 
 .results-note {
   margin-top: 10px;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--dim);
 }
 
@@ -1366,7 +1367,7 @@ select {
   background: var(--gold);
   color: #3a1f00;
   font-family: var(--pixel);
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.5;
   padding: 12px 16px;
   border: 3px solid var(--line);
@@ -1391,7 +1392,7 @@ select {
 .modal-center h3 {
   margin: 0 0 12px;
   font-family: var(--pixel);
-  font-size: 12px;
+  font-size: 13px;
   color: var(--red);
   line-height: 1.6;
 }
@@ -1470,8 +1471,8 @@ select {
   }
 
   .px-btn {
-    font-size: 8px;
-    padding: 9px 9px;
+    font-size: 9px;
+    padding: 9px 10px;
   }
 
   .hud-bottom {
@@ -1480,7 +1481,7 @@ select {
   }
 
   .arcade-btn {
-    font-size: 10px;
+    font-size: 11px;
     padding: 12px 13px;
   }
 

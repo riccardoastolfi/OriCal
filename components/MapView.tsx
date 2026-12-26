@@ -114,8 +114,8 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           ? "pin-past-results"
           : "pin-past";
       const marker = L.circleMarker([race.lat, race.lng], {
-        radius: 7,
-        weight: 2,
+        radius: 8,
+        weight: 2.5,
         color: "#1b0e05",
         fillColor: isFuture ? "#e52521" : race.hasResults ? "#3cb33c" : "#b08d5b",
         fillOpacity: 1,
@@ -154,8 +154,8 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
     for (const [id, marker] of markersRef.current) {
       const isSel = id === selectedId;
       marker.setStyle({
-        radius: isSel ? 10 : 7,
-        weight: isSel ? 3 : 2,
+        radius: isSel ? 12 : 8,
+        weight: isSel ? 3.5 : 2.5,
         color: isSel ? "#ffd93b" : "#1b0e05",
       });
       if (isSel && marker.bringToFront) marker.bringToFront();
