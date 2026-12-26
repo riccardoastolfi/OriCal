@@ -1,0 +1,36 @@
+name: Update races at midnight
+
+on:
+  schedule:
+    - cron: "0 23 * * *" # 00:00 in Italy (winter time)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Scrape FISO calendar
+        run: python3 scripts/scrape.py
+
+      - name: Commit updated data
+        run: |
+          git config user.name "OriCal Bot"
+          git config user.email "orical-bot@users.noreply.github.com"
+          git add data/races.json
+          if git diff --cached --quiet; then
+            echo "Nessuna modifica a data/races.json"
+          else
+            git commit -m "Update FISO races (daily)"
+            git push
+          fi

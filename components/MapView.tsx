@@ -15,12 +15,14 @@ type Props = {
   onSelect: (id: string) => void;
   focusNonce: number;
   today: string;
+  fitKey: string;
 };
 
 const ITALY_CENTER: [number, number] = [42.4, 12.5];
 
-export default function MapView({ races, selectedId, onSelect, focusNonce, today }: Props) {
+export default function MapView({ races, selectedId, onSelect, focusNonce, today, fitKey }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const lastFitKeyRef = useRef<string | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const clusterRef = useRef<ClusterGroup | null>(null);
   const markersRef = useRef<Map<string, CircleMarker>>(new Map());
@@ -112,11 +114,11 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           ? "pin-past-results"
           : "pin-past";
       const marker = L.circleMarker([race.lat, race.lng], {
-        radius: 6,
-        weight: 1.5,
-        color: "#ffffff",
-        fillColor: isFuture ? "#ea580c" : race.hasResults ? "#15803d" : "#64748b",
-        fillOpacity: 0.95,
+        radius: 7,
+        weight: 2,
+        color: "#070a1c",
+        fillColor: isFuture ? "#ff7a18" : race.hasResults ? "#39ff14" : "#8b93b8",
+        fillOpacity: 1,
         className: `pin ${cls}`,
         bubblingMouseEvents: false,
       });
@@ -130,24 +132,31 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
     }
 
     const map = mapRef.current;
-    if (points.length === 1) {
-      map.setView(points[0], 10, { animate: false });
-    } else if (points.length > 1) {
-      map.fitBounds(L.latLngBounds(points), { padding: [28, 28], maxZoom: 10, animate: false });
-    } else {
-      map.setView(ITALY_CENTER, 5, { animate: false });
+    // First load always opens on the map of Italy; later filter changes fit the results.
+    if (lastFitKeyRef.current !== fitKey) {
+      const first = lastFitKeyRef.current === null;
+      lastFitKeyRef.current = fitKey;
+      if (first) {
+        map.setView(ITALY_CENTER, 5, { animate: false });
+      } else if (points.length === 1) {
+        map.setView(points[0], 10, { animate: false });
+      } else if (points.length > 1) {
+        map.fitBounds(L.latLngBounds(points), { padding: [28, 28], maxZoom: 10, animate: false });
+      } else {
+        map.setView(ITALY_CENTER, 5, { animate: false });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [races, ready, today]);
+  }, [races, ready, today, fitKey]);
 
   // Highlight selected marker.
   useEffect(() => {
     for (const [id, marker] of markersRef.current) {
       const isSel = id === selectedId;
       marker.setStyle({
-        radius: isSel ? 9 : 6,
-        weight: isSel ? 3 : 1.5,
-        color: isSel ? "#111827" : "#ffffff",
+        radius: isSel ? 10 : 7,
+        weight: isSel ? 3 : 2,
+        color: isSel ? "#ffe600" : "#070a1c",
       });
       if (isSel && marker.bringToFront) marker.bringToFront();
     }

@@ -3,15 +3,33 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "OriCal — Le gare di orienteering in Italia su una mappa",
+  title: "OriCal — Le gare di orienteering in Italia",
   description:
     "Calendario facile delle gare FISO di orienteering: passate e future sulla mappa dell'Italia, con filtri e risultati.",
+  applicationName: "OriCal",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "OriCal",
+  },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#14532d",
+  viewportFit: "cover",
+  themeColor: "#070a1c",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

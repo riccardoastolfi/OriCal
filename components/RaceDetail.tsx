@@ -109,6 +109,7 @@ export default function RaceDetail({ race, today, onClose }: Props) {
               </span>
             ))}
             {race.level && <span className="tag tag-level">{raceLevelLabel(race)}</span>}
+            {race.school && <span className="tag tag-level">Scuole</span>}
             {race.relay && <span className="tag tag-level">Staffetta</span>}
           </div>
           <h2>{race.name}</h2>

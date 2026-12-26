@@ -5,9 +5,11 @@ export type Race = {
   place: string;
   province: string;
   region: string;
+  organo: string; // FISO delegation / regional committee code (AA, PU, VE, ...)
   disciplines: string[];
   interest: string;
   level: string; // "M" | "4" | "3" | "2" | "1" | ""
+  school: boolean;
   hasResults: boolean;
   relay: boolean;
   status: string;

@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "scrape": "python3 scripts/scrape.py"
+    "scrape": "python3 scripts/scrape.py",
+    "icons": "python3 scripts/make_icons.py"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

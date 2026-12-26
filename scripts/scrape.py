@@ -25,8 +25,32 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data", "races.json")
 CACHE = "/tmp/orical-cache"
 FISO = "https://www.fiso.it"
-UA = "OriCal/1.0 (+https://github.com/riccardoastolfi/OriCal)"
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 YEARS = list(range(2000, 2028))
+
+# FISO delegation / regional committee code from the region (and province for Trentino-Alto Adige).
+ORGANO_BY_REGION = {
+    "Abruzzo": "AB",
+    "Basilicata": "BA",
+    "Calabria": "CL",
+    "Campania": "CP",
+    "Emilia-Romagna": "EM",
+    "Friuli-Venezia Giulia": "FR",
+    "Lazio": "LZ",
+    "Liguria": "LI",
+    "Lombardia": "LB",
+    "Marche": "MA",
+    "Molise": "MO",
+    "Piemonte": "PI",
+    "Puglia": "PU",
+    "Sardegna": "SA",
+    "Sicilia": "SI",
+    "Toscana": "TO",
+    "Trentino-Alto Adige/Südtirol": "TN",
+    "Umbria": "UM",
+    "Valle d'Aosta/Vallée d'Aoste": "VA",
+    "Veneto": "VE",
+}
 
 DISCIPLINES = {
     "c-o": "C-O",
@@ -40,7 +64,15 @@ os.makedirs(CACHE, exist_ok=True)
 
 def fetch(url, data=None, opener=None, timeout=30, retries=2):
     body = urllib.parse.urlencode(data).encode() if data else None
-    req = urllib.request.Request(url, data=body, headers={"User-Agent": UA})
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "User-Agent": UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "it-IT,it;q=0.9",
+        },
+    )
     opener = opener or urllib.request.build_opener()
     for attempt in range(retries + 1):
         try:
@@ -193,7 +225,7 @@ ENTRY_RE = re.compile(
 )
 
 
-def scrape_year(year, opener):
+def fetch_year_list(year, opener, scolastica):
     fetch(FISO + "/gare", opener=opener)
     dati = {
         "filtro_gare_disciplina": "csmt",
@@ -201,7 +233,7 @@ def scrape_year(year, opener):
         "filtro_gare_anno": str(year),
         "filtro_gare_mese": "all",
         "filtro_gare_com": "all",
-        "filtro_gare_scolastica": "all",
+        "filtro_gare_scolastica": scolastica,
     }
     res = fetch(
         FISO + "/_site/_ajax/setFiltri.php",
@@ -209,9 +241,12 @@ def scrape_year(year, opener):
         opener=opener,
     )
     if res.strip() != b"OK":
-        print("filter error", year, res[:100], flush=True)
-    page = fetch(FISO + "/gare", opener=opener).decode("utf-8", "replace")
-    out = []
+        print("filter error", year, scolastica, res[:100], flush=True)
+    return fetch(FISO + "/gare", opener=opener).decode("utf-8", "replace")
+
+
+def parse_list(page):
+    out = {}
     for m in ENTRY_RE.finditer(page):
         race_id, title, box_class, body = m.group(1), m.group(2), m.group(3), m.group(4)
         dm = re.search(r"<i>(\d{2})/(\d{2})/(\d{4})</i>", body)
@@ -238,7 +273,7 @@ def scrape_year(year, opener):
         has_results = bool(rm)
         relay = bool(rm and rm.group(1))
         status = "".join(box_class.split())
-        out.append({
+        out[race_id] = {
             "id": race_id,
             "date": date,
             "name": name,
@@ -249,8 +284,29 @@ def scrape_year(year, opener):
             "hasResults": has_results,
             "relay": relay,
             "status": status or "svolta",
-        })
+            "school": False,
+        }
     return out
+
+
+def scrape_year(year, opener):
+    """Return all races of a year; school races come from FISO's dedicated filter."""
+    page = fetch_year_list(year, opener, "tutte")
+    races = parse_list(page)
+    time.sleep(0.3)
+    school_page = fetch_year_list(year, opener, "solo")
+    for race_id in parse_list(school_page):
+        if race_id in races:
+            races[race_id]["school"] = True
+    return list(races.values())
+
+
+def organo_for(province, region):
+    if province == "BZ":
+        return "AA"
+    if province == "TN":
+        return "TN"
+    return ORGANO_BY_REGION.get(region, "")
 
 
 def level_code(interest):
@@ -272,6 +328,7 @@ def main():
             entries = scrape_year(year, opener)
             for e in entries:
                 races[e["id"]] = e
+            time.sleep(0.4)
             if entries:
                 years_done.append((year, len(entries)))
             print(year, len(entries), flush=True)
@@ -285,6 +342,7 @@ def main():
         r["lng"] = round(lng, 5) if lng is not None else None
         r["geo"] = precision
         r["region"] = province_region.get(r["province"], "")
+        r["organo"] = organo_for(r["province"], r["region"])
         r["level"] = level_code(r["interest"])
         result.append(r)
     result.sort(key=lambda r: (r["date"], r["name"]))
@@ -294,7 +352,12 @@ def main():
     geo = {}
     for r in result:
         geo[r["geo"]] = geo.get(r["geo"], 0) + 1
-    print("TOTAL", len(result), "geo", geo, "withResults", sum(1 for r in result if r["hasResults"]))
+    print(
+        "TOTAL", len(result), "geo", geo,
+        "withResults", sum(1 for r in result if r["hasResults"]),
+        "school", sum(1 for r in result if r["school"]),
+        "organo", len(set(r["organo"] for r in result if r["organo"])),
+    )
     print("saved", OUT, os.path.getsize(OUT), "bytes")
 
 
