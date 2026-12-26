@@ -1,0 +1,36 @@
+export type Race = {
+  id: string;
+  date: string; // YYYY-MM-DD
+  name: string;
+  place: string;
+  province: string;
+  region: string;
+  disciplines: string[];
+  interest: string;
+  level: string; // "M" | "4" | "3" | "2" | "1" | ""
+  hasResults: boolean;
+  relay: boolean;
+  status: string;
+  lat: number | null;
+  lng: number | null;
+  geo: "place" | "area" | "province" | null;
+};
+
+export type ResultEntry = {
+  pos: string | null;
+  code: string | null;
+  time: string;
+  name: string;
+  club: string;
+};
+
+export type ResultClass = {
+  name: string;
+  entries: ResultEntry[];
+};
+
+export type RaceResults = {
+  available: boolean;
+  classes: ResultClass[];
+  total: number;
+};
