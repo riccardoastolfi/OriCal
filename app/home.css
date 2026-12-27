@@ -231,6 +231,40 @@
   justify-content: center;
 }
 
+.home-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px dashed #f3c4ab;
+  background: var(--strava-soft);
+  color: var(--strava-dark);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  text-align: center;
+}
+
+.home-feedback:active {
+  transform: scale(0.99);
+}
+
+.info-feedback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+  text-decoration: none;
+  text-align: center;
+}
+
+.feedback-link {
+  text-decoration: none;
+}
+
 @media (max-width: 900px) {
   .home-hello {
     flex-wrap: wrap;

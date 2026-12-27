@@ -12,6 +12,7 @@ import {
   relativeLabel,
 } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
+import { feedbackMailto } from "@/lib/info";
 
 type Props = {
   race: Race;
@@ -219,6 +220,29 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
               Iscrizioni FISO ↗
             </a>
           )}
+          <a
+            className="cal-link feedback-link"
+            href={feedbackMailto(
+              `OriCal – segnalazione gara: ${race.name}`,
+              [
+                "Ciao Riccardo,",
+                "",
+                "segnalo una modifica per questa gara:",
+                "",
+                `Gara: ${race.name}`,
+                `Data: ${race.date}`,
+                `Luogo: ${race.place || race.province || "—"}`,
+                `ID: ${race.id}`,
+                `Link: https://orical.vercel.app/?gara=${race.id}`,
+                "",
+                "Modifica da segnalare:",
+                "",
+              ].join("\n"),
+            )}
+            title="Scrivi a Riccardo per segnalare una modifica a questa gara"
+          >
+            ✉ Segnala modifica
+          </a>
         </div>
 
         <div className="detail-results">

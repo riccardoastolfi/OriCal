@@ -1,6 +1,6 @@
 /** App info, donation details and a small clipboard helper. */
 
-export const APP_VERSION = "1.3.0";
+export const APP_VERSION = "1.4.0";
 export const APP_AUTHOR = "Riccardo Astolfi";
 export const CONTACT_EMAIL = "riccardo.astolfi@gmail.com";
 export const PAYPAL_EMAIL = "riccardo.astolfi@gmail.com";
@@ -12,11 +12,19 @@ export const SATISPAY_DISPLAY = "+39 351 501 9154";
 export const GITHUB_URL = "https://github.com/riccardoastolfi/OriCal";
 
 export const RELEASE_NOTES: string[] = [
+  "1.4.0 — Home riorganizzata (livello, scorciatoie, prossime gare, feed) e link per segnalare modifiche e suggerimenti.",
   "1.3.0 — Livello, XP, statistiche della carriera e nuovi obiettivi nel profilo; link PayPal.Me e Satispay.",
   "1.2.0 — Informazioni, impostazioni e privacy; funziona in locale anche senza campo.",
   "1.1.3 — Gara obiettivo, attività GPX, classifiche, backup e ora dell'ultimo aggiornamento FISO.",
   "1.1.0 — Profilo atleta, società, statistiche, feed e grafica chiara.",
 ];
+
+/** mailto link that opens the mail app with a ready email to the author. */
+export function feedbackMailto(subject: string, body = ""): string {
+  const s = encodeURIComponent(subject);
+  const b = body ? `&body=${encodeURIComponent(body)}` : "";
+  return `mailto:${CONTACT_EMAIL}?subject=${s}${b}`;
+}
 
 export async function copyToClipboard(text: string): Promise<boolean> {
   try {

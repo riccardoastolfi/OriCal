@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Race } from "@/lib/types";
 import { dateParts, daysFromToday, entriesInfo, formatDateShort, formatFeedUpdate, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
+import { feedbackMailto } from "@/lib/info";
 import {
   computeStats,
   getAthleteResults,
@@ -534,6 +535,16 @@ export default function HomeView({
             </>
           )}
         </section>
+
+        <a
+          className="home-feedback"
+          href={feedbackMailto(
+            "OriCal – segnalazione o suggerimento",
+            "Ciao Riccardo,\n\nho una segnalazione / un suggerimento per OriCal:\n\n",
+          )}
+        >
+          ✉ Segnala una modifica o un suggerimento
+        </a>
 
         <p className="home-foot">
           Dati FISO · Aggiornamento giornaliero ·{" "}

@@ -14,6 +14,7 @@ import {
   SATISPAY_PHONE,
   SATISPAY_URL,
   copyToClipboard,
+  feedbackMailto,
 } from "@/lib/info";
 
 export type StartTab = "home" | "map" | "races";
@@ -236,6 +237,18 @@ export default function InfoSheet({
                 <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
               </div>
             </div>
+            <a
+              className="btn-outline info-feedback"
+              href={feedbackMailto(
+                "OriCal – segnalazione o suggerimento",
+                "Ciao Riccardo,\n\nho una segnalazione / un suggerimento per OriCal:\n\n",
+              )}
+            >
+              ✉ Segnala una modifica o un suggerimento
+            </a>
+            <p className="welcome-donate-hint">
+              Si apre la tua app di posta con una email già pronta per {CONTACT_EMAIL}.
+            </p>
             <ul className="info-list">
               {RELEASE_NOTES.map((note) => (
                 <li key={note}>{note}</li>
