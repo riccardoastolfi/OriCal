@@ -2,19 +2,23 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Race } from "@/lib/types";
-import { formatDateShort } from "@/lib/format";
+import { DISCIPLINES, LEVELS, formatDateShort } from "@/lib/format";
 import {
   athleteKey,
+  classSortOrder,
   getClubGroups,
   initials,
   isPodium,
+  loadRankingYear,
   loadRankings,
   norm,
+  normalizeClass,
   posLabel,
   sameAthlete,
   type AthleteIdentity,
   type AthleteResult,
   type ClubGroup,
+  type RankingRow,
   type Rankings,
 } from "@/lib/athlete";
 
@@ -40,6 +44,25 @@ type AthleteAgg = {
   latestRaceId: string;
 };
 
+type RankAthleteAgg = {
+  name: string;
+  club: string;
+  points: number;
+  races: number;
+  wins: number;
+  podiums: number;
+  avg: number;
+};
+
+type RankClubAgg = {
+  club: string;
+  points: number;
+  races: number;
+  wins: number;
+  podiums: number;
+  athletes: number;
+};
+
 export default function ClubsView({
   query,
   onQueryChange,
@@ -60,12 +83,24 @@ export default function ClubsView({
   const [searchedFor, setSearchedFor] = useState("");
   const [shown, setShown] = useState(20);
 
-  // Season rankings from public/rankings/rankings.json.gz
+  // Season rankings from public/rankings/ (metadata + one file per year)
   const [mode, setMode] = useState<"search" | "rank">("search");
   const [rankings, setRankings] = useState<Rankings | null>(null);
   const [rankLoaded, setRankLoaded] = useState(false);
   const [rankYear, setRankYear] = useState("");
   const [rankKind, setRankKind] = useState<"clubs" | "athletes">("clubs");
+  const [rankClass, setRankClass] = useState("");
+  const [rankDisc, setRankDisc] = useState("");
+  const [rankRegion, setRankRegion] = useState("");
+  const [rankLevel, setRankLevel] = useState("");
+  const [rankType, setRankType] = useState("");
+  const [rankClub, setRankClub] = useState("");
+  const [rankMin, setRankMin] = useState("1");
+  const [rankSort, setRankSort] = useState("points");
+  const [rankShown, setRankShown] = useState(30);
+  const [yearRows, setYearRows] = useState<RankingRow[] | null>(null);
+  const [yearLoading, setYearLoading] = useState(false);
+  const [yearFailed, setYearFailed] = useState(false);
 
   useEffect(() => {
     if (mode !== "rank" || rankLoaded) return;
@@ -84,13 +119,152 @@ export default function ClubsView({
     };
   }, [mode, rankLoaded]);
 
+  useEffect(() => {
+    if (mode !== "rank" || !rankings || !rankYear) return;
+    let alive = true;
+    setYearLoading(true);
+    setYearFailed(false);
+    setYearRows(null);
+    loadRankingYear(rankYear).then((rows) => {
+      if (!alive) return;
+      setYearRows(rows);
+      setYearFailed(rows === null);
+      setYearLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode, rankings, rankYear]);
+
+  useEffect(() => {
+    setRankShown(30);
+  }, [rankYear, rankKind, rankClass, rankDisc, rankRegion, rankLevel, rankType, rankClub, rankMin, rankSort]);
+
   const rankYears = useMemo(
     () => (rankings ? Object.keys(rankings.years).sort((a, b) => b.localeCompare(a)) : []),
     [rankings],
   );
-  const yearData = rankings && rankYear ? rankings.years[rankYear] : null;
-  const rankClubs = yearData?.clubs ?? [];
-  const rankAthletes = yearData?.athletes ?? [];
+
+  // Filter options available in the selected season.
+  const rankOptions = useMemo(() => {
+    const classes = new Map<string, number>();
+    const regions = new Set<string>();
+    if (yearRows) {
+      for (const row of yearRows) {
+        const cls = normalizeClass(row[1]);
+        classes.set(cls, (classes.get(cls) ?? 0) + 1);
+        const race = raceById.get(row[0]);
+        if (race?.region) regions.add(race.region);
+      }
+    }
+    return {
+      classes: Array.from(classes.entries()).sort(
+        (a, b) => classSortOrder(a[0]) - classSortOrder(b[0]) || a[0].localeCompare(b[0], "it"),
+      ),
+      regions: Array.from(regions).sort((a, b) => a.localeCompare(b, "it")),
+    };
+  }, [yearRows, raceById]);
+
+  const rankResult = useMemo(() => {
+    if (!yearRows) return null;
+    const nClub = norm(rankClub.trim());
+    const minGames = Math.max(1, Number(rankMin) || 1);
+    const athletesMap = new Map<string, RankAthleteAgg>();
+    const clubsMap = new Map<string, RankClubAgg & { athleteKeys: Set<string> }>();
+    const raceIds = new Set<string>();
+    let matchedRows = 0;
+    for (const row of yearRows) {
+      const [rid, clsRaw, pos, name, club, ptsRaw] = row;
+      if (rankClass && normalizeClass(clsRaw) !== rankClass) continue;
+      const race = raceById.get(rid);
+      if (!race) continue;
+      if (rankDisc && !race.disciplines.includes(rankDisc)) continue;
+      if (rankRegion && race.region !== rankRegion) continue;
+      if (rankLevel && race.level !== rankLevel) continue;
+      if (rankType === "ind" && race.relay) continue;
+      if (rankType === "relay" && !race.relay) continue;
+      if (rankType === "school" && !race.school) continue;
+      const clubNorm = norm(club);
+      if (nClub && !clubNorm.includes(nClub)) continue;
+      // Only classified results (numeric position) count in rankings.
+      if (!/^\d+$/.test(pos)) continue;
+      const n = Number(pos);
+      if (!Number.isInteger(n) || n < 1) continue;
+      matchedRows += 1;
+      raceIds.add(rid);
+      const pts = Number(ptsRaw) || 0;
+      const win = n === 1 ? 1 : 0;
+      const podium = n <= 3 ? 1 : 0;
+      const ak = `${norm(name)}|${clubNorm}`;
+      let a = athletesMap.get(ak);
+      if (!a) {
+        a = { name, club, points: 0, races: 0, wins: 0, podiums: 0, avg: 0 };
+        athletesMap.set(ak, a);
+      }
+      a.points += pts;
+      a.races += 1;
+      a.wins += win;
+      a.podiums += podium;
+      let c = clubsMap.get(clubNorm);
+      if (!c) {
+        c = { club, points: 0, races: 0, wins: 0, podiums: 0, athletes: 0, athleteKeys: new Set() };
+        clubsMap.set(clubNorm, c);
+      }
+      c.points += pts;
+      c.races += 1;
+      c.wins += win;
+      c.podiums += podium;
+      c.athleteKeys.add(ak);
+    }
+    const athletes = Array.from(athletesMap.values())
+      .map((a) => ({ ...a, avg: a.races ? a.points / a.races : 0 }))
+      .filter((a) => a.races >= minGames);
+    const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "it");
+    if (rankSort === "avg") {
+      athletes.sort((a, b) => b.avg - a.avg || b.points - a.points || b.races - a.races || byName(a, b));
+    } else if (rankSort === "wins") {
+      athletes.sort((a, b) => b.wins - a.wins || b.points - a.points || b.avg - a.avg || byName(a, b));
+    } else if (rankSort === "podiums") {
+      athletes.sort((a, b) => b.podiums - a.podiums || b.points - a.points || b.avg - a.avg || byName(a, b));
+    } else if (rankSort === "races") {
+      athletes.sort((a, b) => b.races - a.races || b.points - a.points || b.avg - a.avg || byName(a, b));
+    } else {
+      athletes.sort((a, b) => b.points - a.points || b.wins - a.wins || b.avg - a.avg || byName(a, b));
+    }
+    const clubs = Array.from(clubsMap.values()).map(({ athleteKeys, ...c }) => ({
+      ...c,
+      athletes: athleteKeys.size,
+    }));
+    const byClub = (a: { club: string }, b: { club: string }) => a.club.localeCompare(b.club, "it");
+    if (rankSort === "wins") {
+      clubs.sort((a, b) => b.wins - a.wins || b.points - a.points || b.races - a.races || byClub(a, b));
+    } else if (rankSort === "podiums") {
+      clubs.sort((a, b) => b.podiums - a.podiums || b.points - a.points || b.races - a.races || byClub(a, b));
+    } else if (rankSort === "races") {
+      clubs.sort((a, b) => b.races - a.races || b.points - a.points || b.wins - a.wins || byClub(a, b));
+    } else if (rankSort === "athletes") {
+      clubs.sort((a, b) => b.athletes - a.athletes || b.points - a.points || b.wins - a.wins || byClub(a, b));
+    } else {
+      clubs.sort((a, b) => b.points - a.points || b.wins - a.wins || b.races - a.races || byClub(a, b));
+    }
+    return { athletes, clubs, totalRows: matchedRows, raceCount: raceIds.size };
+  }, [yearRows, raceById, rankClass, rankDisc, rankRegion, rankLevel, rankType, rankClub, rankMin, rankSort]);
+
+  const activeRankFilters =
+    [rankClass, rankDisc, rankRegion, rankLevel, rankType, rankClub.trim()].filter(Boolean).length +
+    (rankKind === "athletes" && rankMin !== "1" ? 1 : 0) +
+    (rankSort !== "points" ? 1 : 0);
+
+  const resetRankFilters = () => {
+    setRankClass("");
+    setRankDisc("");
+    setRankRegion("");
+    setRankLevel("");
+    setRankType("");
+    setRankClub("");
+    setRankMin("1");
+    setRankSort("points");
+  };
 
   const nq = norm(query.trim());
 
@@ -239,11 +413,14 @@ export default function ClubsView({
         {mode === "rank" && (
           <div className="card rank-card">
             <div className="card-head">
-              <h3>Classifica {rankYear}</h3>
+              <h3>Classifiche {rankYear}</h3>
               <select
                 className="rank-year"
                 value={rankYear}
-                onChange={(e) => setRankYear(e.target.value)}
+                onChange={(e) => {
+                  setRankYear(e.target.value);
+                  setRankClass("");
+                }}
                 aria-label="Anno della classifica"
               >
                 {rankYears.map((y) => (
@@ -257,17 +434,154 @@ export default function ClubsView({
               <button
                 type="button"
                 className={rankKind === "clubs" ? "active" : ""}
-                onClick={() => setRankKind("clubs")}
+                onClick={() => {
+                  setRankKind("clubs");
+                  if (!["points", "wins", "podiums", "races", "athletes"].includes(rankSort)) setRankSort("points");
+                }}
               >
                 Società
               </button>
               <button
                 type="button"
                 className={rankKind === "athletes" ? "active" : ""}
-                onClick={() => setRankKind("athletes")}
+                onClick={() => {
+                  setRankKind("athletes");
+                  if (rankSort === "athletes") setRankSort("points");
+                }}
               >
                 Atleti
               </button>
+            </div>
+            <div className="rank-filters-head">
+              <span className="info-label">Filtri</span>
+              {activeRankFilters > 0 && (
+                <button type="button" className="rank-reset" onClick={resetRankFilters}>
+                  Azzera filtri ({activeRankFilters})
+                </button>
+              )}
+            </div>
+            <div className="rank-filters">
+              <label className="rank-filter">
+                <span>Categoria</span>
+                <select
+                  value={rankClass}
+                  onChange={(e) => setRankClass(e.target.value)}
+                  aria-label="Categoria"
+                  disabled={!yearRows}
+                >
+                  <option value="">Tutte le categorie</option>
+                  {rankOptions.classes.map(([cls, count]) => (
+                    <option key={cls} value={cls}>
+                      {cls} ({count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rank-filter">
+                <span>Disciplina</span>
+                <select
+                  value={rankDisc}
+                  onChange={(e) => setRankDisc(e.target.value)}
+                  aria-label="Disciplina"
+                  disabled={!yearRows}
+                >
+                  <option value="">Tutte le discipline</option>
+                  {DISCIPLINES.map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rank-filter">
+                <span>Regione</span>
+                <select
+                  value={rankRegion}
+                  onChange={(e) => setRankRegion(e.target.value)}
+                  aria-label="Regione"
+                  disabled={!yearRows}
+                >
+                  <option value="">Tutte le regioni</option>
+                  {rankOptions.regions.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rank-filter">
+                <span>Livello gara</span>
+                <select
+                  value={rankLevel}
+                  onChange={(e) => setRankLevel(e.target.value)}
+                  aria-label="Livello gara"
+                  disabled={!yearRows}
+                >
+                  <option value="">Tutti i livelli</option>
+                  {LEVELS.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="rank-filter">
+                <span>Tipo gara</span>
+                <select
+                  value={rankType}
+                  onChange={(e) => setRankType(e.target.value)}
+                  aria-label="Tipo gara"
+                  disabled={!yearRows}
+                >
+                  <option value="">Tutte le gare</option>
+                  <option value="ind">Individuali</option>
+                  <option value="relay">Staffette</option>
+                  <option value="school">Scuole</option>
+                </select>
+              </label>
+              <label className="rank-filter">
+                <span>Ordina per</span>
+                <select
+                  value={rankSort}
+                  onChange={(e) => setRankSort(e.target.value)}
+                  aria-label="Ordina per"
+                >
+                  <option value="points">Punti</option>
+                  {rankKind === "athletes" && <option value="avg">Media punti</option>}
+                  <option value="wins">Vittorie</option>
+                  <option value="podiums">Podi</option>
+                  <option value="races">Gare</option>
+                  {rankKind === "clubs" && <option value="athletes">Atleti</option>}
+                </select>
+              </label>
+              {rankKind === "athletes" && (
+                <label className="rank-filter">
+                  <span>Min. gare</span>
+                  <select
+                    value={rankMin}
+                    onChange={(e) => setRankMin(e.target.value)}
+                    aria-label="Minimo gare"
+                    disabled={!yearRows}
+                  >
+                    <option value="1">Tutte</option>
+                    <option value="3">Almeno 3</option>
+                    <option value="5">Almeno 5</option>
+                    <option value="10">Almeno 10</option>
+                  </select>
+                </label>
+              )}
+              <label className="rank-filter rank-filter-wide">
+                <span>Società</span>
+                <input
+                  type="search"
+                  className="retro-input"
+                  value={rankClub}
+                  onChange={(e) => setRankClub(e.target.value)}
+                  placeholder="Cerca una società (es. Valtellina)"
+                  aria-label="Filtra per società"
+                  disabled={!yearRows}
+                />
+              </label>
             </div>
             {!rankLoaded && (
               <div className="results-loading">
@@ -277,60 +591,96 @@ export default function ClubsView({
             {rankLoaded && !rankings && (
               <p className="results-empty">Classifiche non disponibili. Riprova più tardi.</p>
             )}
-            {rankings && rankKind === "clubs" && (
-              <div className="rank-list">
-                {rankClubs.map((c, i) => (
-                  <button
-                    type="button"
-                    className="rank-row"
-                    key={c.club}
-                    onClick={() => {
-                      setMode("search");
-                      onQueryChange(c.club);
-                    }}
-                  >
-                    <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
-                    <span className="rank-info">
-                      <span className="rank-name">{c.club}</span>
-                      <span className="rank-sub">
-                        {c.athletes} atleti · {c.results} risultati
-                      </span>
-                    </span>
-                    <span className="rank-points">
-                      <b>{c.podiums}</b>
-                      <small>podi</small>
-                    </span>
-                  </button>
-                ))}
+            {rankings && yearLoading && (
+              <div className="results-loading">
+                <span className="spinner" /> Carico i risultati {rankYear}…
               </div>
             )}
-            {rankings && rankKind === "athletes" && (
-              <div className="rank-list">
-                {rankAthletes.map((a, i) => (
+            {rankings && !yearLoading && yearFailed && (
+              <p className="results-empty">Risultati {rankYear} non disponibili. Riprova più tardi.</p>
+            )}
+            {rankings && !yearLoading && yearRows && rankResult && (
+              <>
+                <p className="rank-summary">
+                  {rankResult.totalRows.toLocaleString("it-IT")} risultati · {rankResult.raceCount} gare ·{" "}
+                  {rankKind === "clubs"
+                    ? `${rankResult.clubs.length} società`
+                    : `${rankResult.athletes.length} atleti`}
+                </p>
+                {rankKind === "clubs" && (
+                  <div className="rank-list">
+                    {rankResult.clubs.length === 0 && (
+                      <p className="results-empty">Nessuna società con questi filtri.</p>
+                    )}
+                    {rankResult.clubs.slice(0, rankShown).map((c, i) => (
+                      <button
+                        type="button"
+                        className="rank-row"
+                        key={c.club}
+                        onClick={() => {
+                          setMode("search");
+                          onQueryChange(c.club);
+                        }}
+                      >
+                        <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
+                        <span className="rank-info">
+                          <span className="rank-name">{c.club}</span>
+                          <span className="rank-sub">
+                            {c.athletes} atleti · {c.races} gare · {c.wins} vittorie · {c.podiums} podi
+                          </span>
+                        </span>
+                        <span className="rank-points">
+                          <b>{c.points}</b>
+                          <small>punti</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {rankKind === "athletes" && (
+                  <div className="rank-list">
+                    {rankResult.athletes.length === 0 && (
+                      <p className="results-empty">Nessun atleta con questi filtri.</p>
+                    )}
+                    {rankResult.athletes.slice(0, rankShown).map((a, i) => (
+                      <button
+                        type="button"
+                        className="rank-row"
+                        key={`${a.name}-${a.club}-${i}`}
+                        onClick={() => onOpenAthlete({ name: a.name, club: a.club })}
+                      >
+                        <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
+                        <span className="rank-info">
+                          <span className="rank-name">{a.name}</span>
+                          <span className="rank-sub">
+                            {a.club} · {a.races} gare · {a.wins}V {a.podiums}P · media {a.avg.toFixed(1)}
+                          </span>
+                        </span>
+                        <span className="rank-points">
+                          <b>{a.points}</b>
+                          <small>punti</small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {((rankKind === "clubs" ? rankResult.clubs.length : rankResult.athletes.length) >
+                  rankShown) && (
                   <button
                     type="button"
-                    className="rank-row"
-                    key={`${a.name}-${a.club}-${i}`}
-                    onClick={() => onOpenAthlete({ name: a.name, club: a.club })}
+                    className="btn-outline block rank-more"
+                    onClick={() => setRankShown((v) => v + 50)}
                   >
-                    <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
-                    <span className="rank-info">
-                      <span className="rank-name">{a.name}</span>
-                      <span className="rank-sub">
-                        {a.club} · {a.results} gare · {a.wins} vittorie
-                      </span>
-                    </span>
-                    <span className="rank-points">
-                      <b>{a.podiums}</b>
-                      <small>podi</small>
-                    </span>
+                    Mostra altri (
+                    {(rankKind === "clubs" ? rankResult.clubs.length : rankResult.athletes.length) - rankShown})
                   </button>
-                ))}
-              </div>
+                )}
+              </>
             )}
             <p className="hint">
-              Classifica per podi nella stagione, poi vittorie e risultati. Dati FISO
-              {rankings?.built ? ` · aggiornata ${formatDateShort(rankings.built)}` : ""}.
+              Punti per gara: 100 al 1° classificato, poi in proporzione agli atleti della categoria (es. 2° su
+              10 = 90). Si sommano le gare della stagione. Classifiche calcolate dai risultati FISO con posizione
+              numerica{rankings?.built ? ` · aggiornate ${formatDateShort(rankings.built)}` : ""}.
             </p>
           </div>
         )}

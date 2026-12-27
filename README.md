@@ -67,8 +67,10 @@ scolastiche), geocodifica i luoghi con il dump GeoNames dell'Italia e l'elenco d
 Le gare di cui non si riconosce il luogo esatto sono messe sul capoluogo di provincia e segnate come indicative.
 
 `data/meta.json` contiene l'ora dell'ultimo aggiornamento del feed FISO (`updatedAt`), scritta dal workflow notturno.
-Le classifiche stagionali (società e atleti) sono in `public/rankings/rankings.json.gz`, generate da
-`scripts/build_rankings.py` a partire dall'indice risultati.
+Le classifiche stagionali (società e atleti) sono generate da `scripts/build_rankings.py` a partire
+dall'indice risultati: `public/rankings/rankings.json.gz` è l'indice degli anni, mentre ogni stagione
+ha il suo file `public/rankings/year-YYYY.json.gz` con i risultati e i punti gara. L'app calcola le
+classifiche con i filtri (categoria, disciplina, regione, livello, tipo gara, società, min. gare).
 
 Per ogni gara futura `scripts/scrape.py` legge anche la scheda FISO (`/gara/{id}`) per ricavare stato, apertura e chiusura
 delle iscrizioni online, e segna come multi-giorno le gare con lo stesso nome in giorni consecutivi.

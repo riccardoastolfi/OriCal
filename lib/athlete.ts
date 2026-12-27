@@ -599,14 +599,14 @@ export function computeAchievements(
   ];
 }
 
-export type ClubRank = { club: string; results: number; podiums: number; wins: number; athletes: number };
-export type AthleteRank = { name: string; club: string; results: number; podiums: number; wins: number };
-export type RankingYear = { clubs: ClubRank[]; athletes: AthleteRank[] };
-export type Rankings = { built: string; years: Record<string, RankingYear> };
+export type RankingYearInfo = { rows: number; races: number };
+export type Rankings = { built: string; years: Record<string, RankingYearInfo> };
+/** [raceId, class, pos, athlete, club, points] */
+export type RankingRow = [string, string, string, string, string, number];
 
 let rankingsPromise: Promise<Rankings | null> | null = null;
 
-/** Season rankings precomputed by scripts/build_rankings.py. */
+/** Season rankings index precomputed by scripts/build_rankings.py. */
 export function loadRankings(): Promise<Rankings | null> {
   if (rankingsPromise) return rankingsPromise;
   rankingsPromise = (async () => {
@@ -622,6 +622,83 @@ export function loadRankings(): Promise<Rankings | null> {
     }
   })();
   return rankingsPromise;
+}
+
+const rankingYearCache = new Map<string, Promise<RankingRow[] | null>>();
+
+/** Result rows of one season, used to build filtered rankings in the app. */
+export function loadRankingYear(year: string): Promise<RankingRow[] | null> {
+  const cached = rankingYearCache.get(year);
+  if (cached) return cached;
+  const p = (async () => {
+    try {
+      const res = await fetch(`/rankings/year-${year}.json.gz`);
+      if (!res.ok) return null;
+      const data = await decodeGzJson(res);
+      if (!Array.isArray(data)) return null;
+      return data as RankingRow[];
+    } catch {
+      rankingYearCache.delete(year);
+      return null;
+    }
+  })();
+  rankingYearCache.set(year, p);
+  return p;
+}
+
+export function normalizeClass(cls: string) {
+  return cls.trim().toUpperCase().replace(/\s+/g, " ");
+}
+
+const CLASS_ORDER: Record<string, number> = {
+  ESO: 1,
+  ES1: 2,
+  ES2: 3,
+  ES3: 4,
+  ES4: 5,
+  ESL: 6,
+  ME: 10,
+  WE: 11,
+  MA: 12,
+  WA: 13,
+  MB: 14,
+  WB: 15,
+  MC: 16,
+  WC: 17,
+  MK: 18,
+  WK: 19,
+  BIANCO: 500,
+  GIALLO: 501,
+  ROSSO: 502,
+  VERDE: 503,
+  NERO: 504,
+  AZZURRO: 505,
+  VIOLA: 506,
+  ARANCIONE: 507,
+  SCU: 600,
+  SC1: 601,
+  SC2: 602,
+  SC3: 603,
+  DIR: 700,
+  DIR1: 701,
+  DIR2: 702,
+  DIR3: 703,
+  OPE: 800,
+  OPL: 801,
+  OPA: 802,
+  OPB: 803,
+  OPC: 804,
+  OPD: 805,
+  PRL: 810,
+  ROD: 900,
+};
+
+export function classSortOrder(cls: string) {
+  const c = normalizeClass(cls);
+  if (c in CLASS_ORDER) return CLASS_ORDER[c];
+  const m = /^([MW])(\d+)$/.exec(c);
+  if (m) return 100 + Number(m[2]) * 2 + (m[1] === "W" ? 1 : 0);
+  return 950;
 }
 
 export function initials(name: string) {
