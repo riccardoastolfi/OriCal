@@ -601,8 +601,64 @@ export function computeAchievements(
 
 export type RankingYearInfo = { rows: number; races: number };
 export type Rankings = { built: string; years: Record<string, RankingYearInfo> };
-/** [raceId, class, pos, athlete, club, points] */
-export type RankingRow = [string, string, string, string, string, number];
+/** [raceId, class, pos, athlete, club, time] */
+export type RankingRow = [string, string, string, string, string, string];
+
+export type FisoRankingRow = { pos: number; name: string; club: string; points: number };
+export type FisoCategory = { code: string; rows: FisoRankingRow[] };
+export type FisoClassification = {
+  kind: "athletes" | "clubs";
+  type: string;
+  disc: string;
+  label: string;
+  url: string;
+  categories: FisoCategory[];
+};
+export type FisoYear = { athletes: FisoClassification[]; clubs: FisoClassification[] };
+export type FisoRankings = { built: string; source: string; years: Record<string, FisoYear> };
+
+let fisoPromise: Promise<FisoRankings | null> | null = null;
+
+/** Official FISO rankings scraped by scripts/build_fiso_rankings.py. */
+export function loadFisoRankings(): Promise<FisoRankings | null> {
+  if (fisoPromise) return fisoPromise;
+  fisoPromise = (async () => {
+    try {
+      const res = await fetch("/rankings/fiso.json.gz");
+      if (!res.ok) return null;
+      const data = await decodeGzJson(res);
+      if (!data || typeof data !== "object") return null;
+      return data as FisoRankings;
+    } catch {
+      fisoPromise = null;
+      return null;
+    }
+  })();
+  return fisoPromise;
+}
+
+export function parseTimeSeconds(time: string): number | null {
+  const t = (time || "").trim();
+  if (!t) return null;
+  const parts = t.split(":").map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n))) return null;
+  let seconds: number;
+  if (parts.length === 3) seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
+  else if (parts.length === 2) seconds = parts[0] * 60 + parts[1];
+  else return null;
+  return seconds > 0 ? seconds : null;
+}
+
+export function formatTimeSeconds(seconds: number | null): string {
+  if (seconds == null || seconds <= 0) return "—";
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
 
 let rankingsPromise: Promise<Rankings | null> | null = null;
 

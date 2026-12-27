@@ -6,18 +6,23 @@ import { DISCIPLINES, LEVELS, formatDateShort } from "@/lib/format";
 import {
   athleteKey,
   classSortOrder,
+  formatTimeSeconds,
   getClubGroups,
   initials,
   isPodium,
+  loadFisoRankings,
   loadRankingYear,
   loadRankings,
   norm,
   normalizeClass,
+  parseTimeSeconds,
   posLabel,
   sameAthlete,
   type AthleteIdentity,
   type AthleteResult,
   type ClubGroup,
+  type FisoClassification,
+  type FisoRankings,
   type RankingRow,
   type Rankings,
 } from "@/lib/athlete";
@@ -47,21 +52,45 @@ type AthleteAgg = {
 type RankAthleteAgg = {
   name: string;
   club: string;
-  points: number;
   races: number;
   wins: number;
   podiums: number;
-  avg: number;
+  top10: number;
+  bestPos: number | null;
+  bestTime: number | null;
+  bestPct: number | null;
 };
 
 type RankClubAgg = {
   club: string;
-  points: number;
   races: number;
   wins: number;
   podiums: number;
+  top10: number;
   athletes: number;
 };
+
+function athleteMetric(a: RankAthleteAgg, sort: string): { value: string; unit: string } {
+  if (sort === "podiums") return { value: String(a.podiums), unit: "podi" };
+  if (sort === "top10") return { value: String(a.top10), unit: "top 10" };
+  if (sort === "races") return { value: String(a.races), unit: "gare" };
+  if (sort === "bestPos") return { value: a.bestPos != null ? `${a.bestPos}°` : "—", unit: "miglior" };
+  if (sort === "bestTime") return { value: formatTimeSeconds(a.bestTime), unit: "miglior tempo" };
+  if (sort === "bestPct") return { value: a.bestPct != null ? `${a.bestPct.toFixed(0)}%` : "—", unit: "del vincitore" };
+  return { value: String(a.wins), unit: "vittorie" };
+}
+
+function clubMetric(c: RankClubAgg, sort: string): { value: string; unit: string } {
+  if (sort === "podiums") return { value: String(c.podiums), unit: "podi" };
+  if (sort === "top10") return { value: String(c.top10), unit: "top 10" };
+  if (sort === "races") return { value: String(c.races), unit: "gare" };
+  if (sort === "athletes") return { value: String(c.athletes), unit: "atleti" };
+  return { value: String(c.wins), unit: "vittorie" };
+}
+
+function fisoClassKey(c: FisoClassification) {
+  return `${c.type}|${c.disc}`;
+}
 
 export default function ClubsView({
   query,
@@ -83,12 +112,24 @@ export default function ClubsView({
   const [searchedFor, setSearchedFor] = useState("");
   const [shown, setShown] = useState(20);
 
-  // Season rankings from public/rankings/ (metadata + one file per year)
+  // Rankings: official FISO rankings + race statistics (no invented points)
   const [mode, setMode] = useState<"search" | "rank">("search");
+  const [rankSource, setRankSource] = useState<"fiso" | "stats">("fiso");
+  const [rankKind, setRankKind] = useState<"clubs" | "athletes">("clubs");
+
+  // Official FISO rankings from public/rankings/fiso.json.gz
+  const [fiso, setFiso] = useState<FisoRankings | null>(null);
+  const [fisoLoaded, setFisoLoaded] = useState(false);
+  const [fisoYear, setFisoYear] = useState("");
+  const [fisoKey, setFisoKey] = useState("");
+  const [fisoCat, setFisoCat] = useState("");
+  const [fisoClub, setFisoClub] = useState("");
+  const [fisoShown, setFisoShown] = useState(50);
+
+  // Race statistics from public/rankings/ (metadata + one file per year)
   const [rankings, setRankings] = useState<Rankings | null>(null);
   const [rankLoaded, setRankLoaded] = useState(false);
   const [rankYear, setRankYear] = useState("");
-  const [rankKind, setRankKind] = useState<"clubs" | "athletes">("clubs");
   const [rankClass, setRankClass] = useState("");
   const [rankDisc, setRankDisc] = useState("");
   const [rankRegion, setRankRegion] = useState("");
@@ -96,14 +137,31 @@ export default function ClubsView({
   const [rankType, setRankType] = useState("");
   const [rankClub, setRankClub] = useState("");
   const [rankMin, setRankMin] = useState("1");
-  const [rankSort, setRankSort] = useState("points");
+  const [rankSort, setRankSort] = useState("wins");
   const [rankShown, setRankShown] = useState(30);
   const [yearRows, setYearRows] = useState<RankingRow[] | null>(null);
   const [yearLoading, setYearLoading] = useState(false);
   const [yearFailed, setYearFailed] = useState(false);
 
   useEffect(() => {
-    if (mode !== "rank" || rankLoaded) return;
+    if (mode !== "rank" || rankSource !== "fiso" || fisoLoaded) return;
+    let alive = true;
+    loadFisoRankings().then((data) => {
+      if (!alive) return;
+      setFiso(data);
+      setFisoLoaded(true);
+      if (data) {
+        const years = Object.keys(data.years).sort((a, b) => b.localeCompare(a));
+        setFisoYear((cur) => cur || years[0] || "");
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode, rankSource, fisoLoaded]);
+
+  useEffect(() => {
+    if (mode !== "rank" || rankSource !== "stats" || rankLoaded) return;
     let alive = true;
     loadRankings().then((data) => {
       if (!alive) return;
@@ -117,10 +175,10 @@ export default function ClubsView({
     return () => {
       alive = false;
     };
-  }, [mode, rankLoaded]);
+  }, [mode, rankSource, rankLoaded]);
 
   useEffect(() => {
-    if (mode !== "rank" || !rankings || !rankYear) return;
+    if (mode !== "rank" || rankSource !== "stats" || !rankings || !rankYear) return;
     let alive = true;
     setYearLoading(true);
     setYearFailed(false);
@@ -134,11 +192,43 @@ export default function ClubsView({
     return () => {
       alive = false;
     };
-  }, [mode, rankings, rankYear]);
+  }, [mode, rankSource, rankings, rankYear]);
+
+  useEffect(() => {
+    setFisoShown(50);
+  }, [fisoYear, rankKind, fisoKey, fisoCat, fisoClub]);
 
   useEffect(() => {
     setRankShown(30);
   }, [rankYear, rankKind, rankClass, rankDisc, rankRegion, rankLevel, rankType, rankClub, rankMin, rankSort]);
+
+  const fisoYears = useMemo(
+    () => (fiso ? Object.keys(fiso.years).sort((a, b) => b.localeCompare(a)) : []),
+    [fiso],
+  );
+  const fisoYearData = fiso && fisoYear ? fiso.years[fisoYear] : null;
+  const fisoList = fisoYearData ? fisoYearData[rankKind] : [];
+  const fisoKeyVal = fisoList.some((c) => fisoClassKey(c) === fisoKey)
+    ? fisoKey
+    : fisoList.find((c) => c.disc === "CO")
+      ? fisoClassKey(fisoList.find((c) => c.disc === "CO") as FisoClassification)
+      : fisoList[0]
+        ? fisoClassKey(fisoList[0])
+        : "";
+  const fisoActive = fisoList.find((c) => fisoClassKey(c) === fisoKeyVal) ?? null;
+  const fisoCategories = fisoActive?.categories ?? [];
+  const fisoCatVal = fisoCategories.some((c) => c.code === fisoCat)
+    ? fisoCat
+    : (fisoCategories.find((c) => ["GENERALE", "ME", "M"].includes(c.code))?.code ??
+        fisoCategories[0]?.code ??
+        "");
+  const fisoActiveCat = fisoCategories.find((c) => c.code === fisoCatVal) ?? null;
+  const fisoRows = useMemo(() => {
+    if (!fisoActiveCat) return [];
+    const nClub = norm(fisoClub.trim());
+    if (!nClub) return fisoActiveCat.rows;
+    return fisoActiveCat.rows.filter((r) => norm(r.name).includes(nClub) || norm(r.club).includes(nClub));
+  }, [fisoActiveCat, fisoClub]);
 
   const rankYears = useMemo(
     () => (rankings ? Object.keys(rankings.years).sort((a, b) => b.localeCompare(a)) : []),
@@ -173,8 +263,25 @@ export default function ClubsView({
     const clubsMap = new Map<string, RankClubAgg & { athleteKeys: Set<string> }>();
     const raceIds = new Set<string>();
     let matchedRows = 0;
+
+    // Fastest time per race and class, used for the gap to the winner.
+    // Time stats ignore relays and Trail-O (times there are penalties or legs).
+    const fastest = new Map<string, number>();
     for (const row of yearRows) {
-      const [rid, clsRaw, pos, name, club, ptsRaw] = row;
+      const [rid, clsRaw, pos, , , timeRaw] = row;
+      if (!/^\d+$/.test(pos)) continue;
+      const race = raceById.get(rid);
+      if (!race || race.relay) continue;
+      if (race.disciplines.length === 1 && race.disciplines[0] === "TRAIL-O") continue;
+      const t = parseTimeSeconds(timeRaw);
+      if (t == null) continue;
+      const key = `${rid}|${normalizeClass(clsRaw)}`;
+      const cur = fastest.get(key);
+      if (cur == null || t < cur) fastest.set(key, t);
+    }
+
+    for (const row of yearRows) {
+      const [rid, clsRaw, pos, name, club, timeRaw] = row;
       if (rankClass && normalizeClass(clsRaw) !== rankClass) continue;
       const race = raceById.get(rid);
       if (!race) continue;
@@ -186,66 +293,88 @@ export default function ClubsView({
       if (rankType === "school" && !race.school) continue;
       const clubNorm = norm(club);
       if (nClub && !clubNorm.includes(nClub)) continue;
-      // Only classified results (numeric position) count in rankings.
+      // Only classified results (numeric position) count in the statistics.
       if (!/^\d+$/.test(pos)) continue;
       const n = Number(pos);
       if (!Number.isInteger(n) || n < 1) continue;
       matchedRows += 1;
       raceIds.add(rid);
-      const pts = Number(ptsRaw) || 0;
+      const useTime = !race.relay && !(race.disciplines.length === 1 && race.disciplines[0] === "TRAIL-O");
+      const rawTime = useTime ? parseTimeSeconds(timeRaw) : null;
+      const keyTime = `${rid}|${normalizeClass(clsRaw)}`;
+      const fastestSec = rawTime != null ? fastest.get(keyTime) : null;
+      const tSec = rawTime != null && fastestSec != null ? rawTime : null;
+      const pct = rawTime != null && fastestSec ? (rawTime / fastestSec) * 100 : null;
       const win = n === 1 ? 1 : 0;
       const podium = n <= 3 ? 1 : 0;
+      const top10 = n <= 10 ? 1 : 0;
       const ak = `${norm(name)}|${clubNorm}`;
       let a = athletesMap.get(ak);
       if (!a) {
-        a = { name, club, points: 0, races: 0, wins: 0, podiums: 0, avg: 0 };
+        a = {
+          name,
+          club,
+          races: 0,
+          wins: 0,
+          podiums: 0,
+          top10: 0,
+          bestPos: null,
+          bestTime: null,
+          bestPct: null,
+        };
         athletesMap.set(ak, a);
       }
-      a.points += pts;
       a.races += 1;
       a.wins += win;
       a.podiums += podium;
+      a.top10 += top10;
+      if (a.bestPos == null || n < a.bestPos) a.bestPos = n;
+      if (tSec != null && (a.bestTime == null || tSec < a.bestTime)) a.bestTime = tSec;
+      if (pct != null && (a.bestPct == null || pct < a.bestPct)) a.bestPct = pct;
       let c = clubsMap.get(clubNorm);
       if (!c) {
-        c = { club, points: 0, races: 0, wins: 0, podiums: 0, athletes: 0, athleteKeys: new Set() };
+        c = { club, races: 0, wins: 0, podiums: 0, top10: 0, athletes: 0, athleteKeys: new Set() };
         clubsMap.set(clubNorm, c);
       }
-      c.points += pts;
       c.races += 1;
       c.wins += win;
       c.podiums += podium;
+      c.top10 += top10;
       c.athleteKeys.add(ak);
     }
-    const athletes = Array.from(athletesMap.values())
-      .map((a) => ({ ...a, avg: a.races ? a.points / a.races : 0 }))
-      .filter((a) => a.races >= minGames);
+    const athletes = Array.from(athletesMap.values()).filter((a) => a.races >= minGames);
     const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "it");
-    if (rankSort === "avg") {
-      athletes.sort((a, b) => b.avg - a.avg || b.points - a.points || b.races - a.races || byName(a, b));
-    } else if (rankSort === "wins") {
-      athletes.sort((a, b) => b.wins - a.wins || b.points - a.points || b.avg - a.avg || byName(a, b));
-    } else if (rankSort === "podiums") {
-      athletes.sort((a, b) => b.podiums - a.podiums || b.points - a.points || b.avg - a.avg || byName(a, b));
+    const low = (x: number | null, y: number | null) => (x ?? Infinity) - (y ?? Infinity);
+    if (rankSort === "podiums") {
+      athletes.sort((a, b) => b.podiums - a.podiums || b.wins - a.wins || b.top10 - a.top10 || b.races - a.races || byName(a, b));
+    } else if (rankSort === "top10") {
+      athletes.sort((a, b) => b.top10 - a.top10 || b.wins - a.wins || b.podiums - a.podiums || b.races - a.races || byName(a, b));
     } else if (rankSort === "races") {
-      athletes.sort((a, b) => b.races - a.races || b.points - a.points || b.avg - a.avg || byName(a, b));
+      athletes.sort((a, b) => b.races - a.races || b.wins - a.wins || b.podiums - a.podiums || byName(a, b));
+    } else if (rankSort === "bestPos") {
+      athletes.sort((a, b) => low(a.bestPos, b.bestPos) || b.wins - a.wins || b.podiums - a.podiums || byName(a, b));
+    } else if (rankSort === "bestTime") {
+      athletes.sort((a, b) => low(a.bestTime, b.bestTime) || b.wins - a.wins || b.podiums - a.podiums || byName(a, b));
+    } else if (rankSort === "bestPct") {
+      athletes.sort((a, b) => low(a.bestPct, b.bestPct) || b.wins - a.wins || b.podiums - a.podiums || byName(a, b));
     } else {
-      athletes.sort((a, b) => b.points - a.points || b.wins - a.wins || b.avg - a.avg || byName(a, b));
+      athletes.sort((a, b) => b.wins - a.wins || b.podiums - a.podiums || b.top10 - a.top10 || b.races - a.races || byName(a, b));
     }
     const clubs = Array.from(clubsMap.values()).map(({ athleteKeys, ...c }) => ({
       ...c,
       athletes: athleteKeys.size,
     }));
     const byClub = (a: { club: string }, b: { club: string }) => a.club.localeCompare(b.club, "it");
-    if (rankSort === "wins") {
-      clubs.sort((a, b) => b.wins - a.wins || b.points - a.points || b.races - a.races || byClub(a, b));
-    } else if (rankSort === "podiums") {
-      clubs.sort((a, b) => b.podiums - a.podiums || b.points - a.points || b.races - a.races || byClub(a, b));
+    if (rankSort === "podiums") {
+      clubs.sort((a, b) => b.podiums - a.podiums || b.wins - a.wins || b.top10 - a.top10 || b.races - a.races || byClub(a, b));
+    } else if (rankSort === "top10") {
+      clubs.sort((a, b) => b.top10 - a.top10 || b.wins - a.wins || b.podiums - a.podiums || b.races - a.races || byClub(a, b));
     } else if (rankSort === "races") {
-      clubs.sort((a, b) => b.races - a.races || b.points - a.points || b.wins - a.wins || byClub(a, b));
+      clubs.sort((a, b) => b.races - a.races || b.wins - a.wins || b.podiums - a.podiums || byClub(a, b));
     } else if (rankSort === "athletes") {
-      clubs.sort((a, b) => b.athletes - a.athletes || b.points - a.points || b.wins - a.wins || byClub(a, b));
+      clubs.sort((a, b) => b.athletes - a.athletes || b.wins - a.wins || b.podiums - a.podiums || byClub(a, b));
     } else {
-      clubs.sort((a, b) => b.points - a.points || b.wins - a.wins || b.races - a.races || byClub(a, b));
+      clubs.sort((a, b) => b.wins - a.wins || b.podiums - a.podiums || b.top10 - a.top10 || b.races - a.races || byClub(a, b));
     }
     return { athletes, clubs, totalRows: matchedRows, raceCount: raceIds.size };
   }, [yearRows, raceById, rankClass, rankDisc, rankRegion, rankLevel, rankType, rankClub, rankMin, rankSort]);
@@ -253,7 +382,7 @@ export default function ClubsView({
   const activeRankFilters =
     [rankClass, rankDisc, rankRegion, rankLevel, rankType, rankClub.trim()].filter(Boolean).length +
     (rankKind === "athletes" && rankMin !== "1" ? 1 : 0) +
-    (rankSort !== "points" ? 1 : 0);
+    (rankSort !== "wins" ? 1 : 0);
 
   const resetRankFilters = () => {
     setRankClass("");
@@ -263,7 +392,15 @@ export default function ClubsView({
     setRankType("");
     setRankClub("");
     setRankMin("1");
-    setRankSort("points");
+    setRankSort("wins");
+  };
+
+  const switchRankKind = (k: "clubs" | "athletes") => {
+    setRankKind(k);
+    setFisoKey("");
+    setFisoCat("");
+    if (k === "clubs" && ["bestPos", "bestTime", "bestPct"].includes(rankSort)) setRankSort("wins");
+    if (k === "athletes" && rankSort === "athletes") setRankSort("wins");
   };
 
   const nq = norm(query.trim());
@@ -411,9 +548,182 @@ export default function ClubsView({
         </div>
 
         {mode === "rank" && (
+          <div className="segmented slim rank-source" role="group" aria-label="Fonte classifica">
+            <button
+              type="button"
+              className={rankSource === "fiso" ? "active" : ""}
+              aria-pressed={rankSource === "fiso"}
+              onClick={() => setRankSource("fiso")}
+            >
+              FISO ufficiali
+            </button>
+            <button
+              type="button"
+              className={rankSource === "stats" ? "active" : ""}
+              aria-pressed={rankSource === "stats"}
+              onClick={() => setRankSource("stats")}
+            >
+              Statistiche gare
+            </button>
+          </div>
+        )}
+
+        {mode === "rank" && rankSource === "fiso" && (
           <div className="card rank-card">
             <div className="card-head">
-              <h3>Classifiche {rankYear}</h3>
+              <h3>Classifiche FISO {fisoYear}</h3>
+              <select
+                className="rank-year"
+                value={fisoYear}
+                onChange={(e) => {
+                  setFisoYear(e.target.value);
+                  setFisoKey("");
+                  setFisoCat("");
+                }}
+                aria-label="Anno classifica FISO"
+                disabled={fisoYears.length === 0}
+              >
+                {fisoYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="segmented slim rank-kind" role="group" aria-label="Tipo di classifica FISO">
+              <button
+                type="button"
+                className={rankKind === "clubs" ? "active" : ""}
+                onClick={() => switchRankKind("clubs")}
+              >
+                Società
+              </button>
+              <button
+                type="button"
+                className={rankKind === "athletes" ? "active" : ""}
+                onClick={() => switchRankKind("athletes")}
+              >
+                Atleti
+              </button>
+            </div>
+            {!fisoLoaded && (
+              <div className="results-loading">
+                <span className="spinner" /> Carico le classifiche FISO…
+              </div>
+            )}
+            {fisoLoaded && !fiso && (
+              <p className="results-empty">Classifiche FISO non disponibili. Riprova più tardi.</p>
+            )}
+            {fiso && fisoList.length === 0 && (
+              <p className="results-empty">Nessuna classifica FISO per il {fisoYear}.</p>
+            )}
+            {fisoActive && fisoActiveCat && (
+              <>
+                <div className="rank-filters">
+                  <label className="rank-filter rank-filter-wide">
+                    <span>Classifica ufficiale</span>
+                    <select
+                      value={fisoKeyVal}
+                      onChange={(e) => {
+                        setFisoKey(e.target.value);
+                        setFisoCat("");
+                      }}
+                      aria-label="Classifica FISO"
+                    >
+                      {fisoList.map((c) => (
+                        <option key={fisoClassKey(c)} value={fisoClassKey(c)}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="rank-filter">
+                    <span>{rankKind === "clubs" ? "Settore" : "Categoria"}</span>
+                    <select
+                      value={fisoCatVal}
+                      onChange={(e) => setFisoCat(e.target.value)}
+                      aria-label={rankKind === "clubs" ? "Settore FISO" : "Categoria FISO"}
+                    >
+                      {fisoCategories.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="rank-filter">
+                    <span>Società</span>
+                    <input
+                      type="search"
+                      className="retro-input"
+                      value={fisoClub}
+                      onChange={(e) => setFisoClub(e.target.value)}
+                      placeholder="Filtra società"
+                      aria-label="Filtra società FISO"
+                    />
+                  </label>
+                </div>
+                <p className="rank-summary">
+                  {fisoRows.length} classificati · {fisoActiveCat.code}
+                </p>
+                <div className="rank-list">
+                  {fisoRows.length === 0 && (
+                    <p className="results-empty">Nessun risultato con questi filtri.</p>
+                  )}
+                  {fisoRows.slice(0, fisoShown).map((r, idx) => (
+                    <button
+                      type="button"
+                      className="rank-row"
+                      key={`${r.pos}-${r.name}-${idx}`}
+                      onClick={() => {
+                        if (rankKind === "athletes") {
+                          if (r.club) onOpenAthlete({ name: r.name, club: r.club });
+                        } else {
+                          setMode("search");
+                          onQueryChange(r.name);
+                        }
+                      }}
+                    >
+                      <span className={`rank-num${r.pos <= 3 ? " top" : ""}`}>{r.pos}</span>
+                      <span className="rank-info">
+                        <span className="rank-name">{r.name}</span>
+                        {rankKind === "athletes" && r.club && <span className="rank-sub">{r.club}</span>}
+                      </span>
+                      <span className="rank-points">
+                        <b>{r.points.toLocaleString("it-IT", { maximumFractionDigits: 1 })}</b>
+                        <small>punti FISO</small>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {fisoRows.length > fisoShown && (
+                  <button
+                    type="button"
+                    className="btn-outline block rank-more"
+                    onClick={() => setFisoShown((v) => v + 100)}
+                  >
+                    Mostra altri ({fisoRows.length - fisoShown})
+                  </button>
+                )}
+              </>
+            )}
+            <p className="hint">
+              Classifiche nazionali ufficiali FISO · {fisoActive?.label ?? "FISO"}
+              {fiso?.built ? ` · aggiornate ${formatDateShort(fiso.built)}` : ""}. Punti e posizioni sono quelli
+              pubblicati da FISO.{" "}
+              {fisoActive?.url && (
+                <a href={fisoActive.url} target="_blank" rel="noreferrer" className="rank-fiso-link">
+                  Apri su fiso.it ↗
+                </a>
+              )}
+            </p>
+          </div>
+        )}
+
+        {mode === "rank" && rankSource === "stats" && (
+          <div className="card rank-card">
+            <div className="card-head">
+              <h3>Statistiche gare {rankYear}</h3>
               <select
                 className="rank-year"
                 value={rankYear}
@@ -421,7 +731,7 @@ export default function ClubsView({
                   setRankYear(e.target.value);
                   setRankClass("");
                 }}
-                aria-label="Anno della classifica"
+                aria-label="Anno delle statistiche"
               >
                 {rankYears.map((y) => (
                   <option key={y} value={y}>
@@ -430,24 +740,18 @@ export default function ClubsView({
                 ))}
               </select>
             </div>
-            <div className="segmented slim rank-kind" role="group" aria-label="Tipo di classifica">
+            <div className="segmented slim rank-kind" role="group" aria-label="Tipo di statistica">
               <button
                 type="button"
                 className={rankKind === "clubs" ? "active" : ""}
-                onClick={() => {
-                  setRankKind("clubs");
-                  if (!["points", "wins", "podiums", "races", "athletes"].includes(rankSort)) setRankSort("points");
-                }}
+                onClick={() => switchRankKind("clubs")}
               >
                 Società
               </button>
               <button
                 type="button"
                 className={rankKind === "athletes" ? "active" : ""}
-                onClick={() => {
-                  setRankKind("athletes");
-                  if (rankSort === "athletes") setRankSort("points");
-                }}
+                onClick={() => switchRankKind("athletes")}
               >
                 Atleti
               </button>
@@ -546,11 +850,17 @@ export default function ClubsView({
                   onChange={(e) => setRankSort(e.target.value)}
                   aria-label="Ordina per"
                 >
-                  <option value="points">Punti</option>
-                  {rankKind === "athletes" && <option value="avg">Media punti</option>}
                   <option value="wins">Vittorie</option>
                   <option value="podiums">Podi</option>
+                  <option value="top10">Top 10</option>
                   <option value="races">Gare</option>
+                  {rankKind === "athletes" && (
+                    <>
+                      <option value="bestPos">Miglior piazzamento</option>
+                      <option value="bestTime">Miglior tempo</option>
+                      <option value="bestPct">Miglior % dal vincitore</option>
+                    </>
+                  )}
                   {rankKind === "clubs" && <option value="athletes">Atleti</option>}
                 </select>
               </label>
@@ -585,11 +895,11 @@ export default function ClubsView({
             </div>
             {!rankLoaded && (
               <div className="results-loading">
-                <span className="spinner" /> Carico le classifiche…
+                <span className="spinner" /> Carico le statistiche…
               </div>
             )}
             {rankLoaded && !rankings && (
-              <p className="results-empty">Classifiche non disponibili. Riprova più tardi.</p>
+              <p className="results-empty">Statistiche non disponibili. Riprova più tardi.</p>
             )}
             {rankings && yearLoading && (
               <div className="results-loading">
@@ -612,29 +922,33 @@ export default function ClubsView({
                     {rankResult.clubs.length === 0 && (
                       <p className="results-empty">Nessuna società con questi filtri.</p>
                     )}
-                    {rankResult.clubs.slice(0, rankShown).map((c, i) => (
-                      <button
-                        type="button"
-                        className="rank-row"
-                        key={c.club}
-                        onClick={() => {
-                          setMode("search");
-                          onQueryChange(c.club);
-                        }}
-                      >
-                        <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
-                        <span className="rank-info">
-                          <span className="rank-name">{c.club}</span>
-                          <span className="rank-sub">
-                            {c.athletes} atleti · {c.races} gare · {c.wins} vittorie · {c.podiums} podi
+                    {rankResult.clubs.slice(0, rankShown).map((c, i) => {
+                      const m = clubMetric(c, rankSort);
+                      return (
+                        <button
+                          type="button"
+                          className="rank-row"
+                          key={c.club}
+                          onClick={() => {
+                            setMode("search");
+                            onQueryChange(c.club);
+                          }}
+                        >
+                          <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
+                          <span className="rank-info">
+                            <span className="rank-name">{c.club}</span>
+                            <span className="rank-sub">{c.athletes} atleti · {c.races} gare</span>
+                            <span className="rank-sub rank-sub-stats">
+                              {c.wins}V · {c.podiums}P · top10 {c.top10}
+                            </span>
                           </span>
-                        </span>
-                        <span className="rank-points">
-                          <b>{c.points}</b>
-                          <small>punti</small>
-                        </span>
-                      </button>
-                    ))}
+                          <span className="rank-points">
+                            <b>{m.value}</b>
+                            <small>{m.unit}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {rankKind === "athletes" && (
@@ -642,26 +956,33 @@ export default function ClubsView({
                     {rankResult.athletes.length === 0 && (
                       <p className="results-empty">Nessun atleta con questi filtri.</p>
                     )}
-                    {rankResult.athletes.slice(0, rankShown).map((a, i) => (
-                      <button
-                        type="button"
-                        className="rank-row"
-                        key={`${a.name}-${a.club}-${i}`}
-                        onClick={() => onOpenAthlete({ name: a.name, club: a.club })}
-                      >
-                        <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
-                        <span className="rank-info">
-                          <span className="rank-name">{a.name}</span>
-                          <span className="rank-sub">
-                            {a.club} · {a.races} gare · {a.wins}V {a.podiums}P · media {a.avg.toFixed(1)}
+                    {rankResult.athletes.slice(0, rankShown).map((a, i) => {
+                      const m = athleteMetric(a, rankSort);
+                      return (
+                        <button
+                          type="button"
+                          className="rank-row"
+                          key={`${a.name}-${a.club}`}
+                          onClick={() => onOpenAthlete({ name: a.name, club: a.club })}
+                        >
+                          <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
+                          <span className="rank-info">
+                            <span className="rank-name">{a.name}</span>
+                            <span className="rank-sub">{a.club}</span>
+                            <span className="rank-sub rank-sub-stats">
+                              {a.races} gare · {a.wins}V · {a.podiums}P · top10 {a.top10}
+                              {a.bestPos != null ? ` · miglior ${a.bestPos}°` : ""}
+                              {a.bestTime != null ? ` · ⏱ ${formatTimeSeconds(a.bestTime)}` : ""}
+                              {a.bestPct != null ? ` · ${a.bestPct.toFixed(1)}% del vincitore` : ""}
+                            </span>
                           </span>
-                        </span>
-                        <span className="rank-points">
-                          <b>{a.points}</b>
-                          <small>punti</small>
-                        </span>
-                      </button>
-                    ))}
+                          <span className="rank-points">
+                            <b>{m.value}</b>
+                            <small>{m.unit}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
                 {((rankKind === "clubs" ? rankResult.clubs.length : rankResult.athletes.length) >
@@ -678,9 +999,11 @@ export default function ClubsView({
               </>
             )}
             <p className="hint">
-              Punti per gara: 100 al 1° classificato, poi in proporzione agli atleti della categoria (es. 2° su
-              10 = 90). Si sommano le gare della stagione. Classifiche calcolate dai risultati FISO con posizione
-              numerica{rankings?.built ? ` · aggiornate ${formatDateShort(rankings.built)}` : ""}.
+              Nessun punto calcolato da OriCal: qui contano vittorie, podi, top 10, gare, miglior piazzamento,
+              miglior tempo e tempo in percentuale rispetto al più veloce della categoria (solo gare individuali,
+              escluse Trail-O e staffette). Per le classifiche nazionali ufficiali con punti FISO usa <b>FISO
+              ufficiali</b>. Dati FISO · risultati con posizione numerica
+              {rankings?.built ? ` · aggiornati ${formatDateShort(rankings.built)}` : ""}.
             </p>
           </div>
         )}

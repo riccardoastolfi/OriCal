@@ -1,6 +1,6 @@
 /** App info, donation details and a small clipboard helper. */
 
-export const APP_VERSION = "1.7.0";
+export const APP_VERSION = "1.8.0";
 export const APP_AUTHOR = "Riccardo Astolfi";
 export const CONTACT_EMAIL = "riccardo.astolfi@gmail.com";
 export const PAYPAL_EMAIL = "riccardo.astolfi@gmail.com";
@@ -12,7 +12,8 @@ export const SATISPAY_DISPLAY = "+39 351 501 9154";
 export const GITHUB_URL = "https://github.com/riccardoastolfi/OriCal";
 
 export const RELEASE_NOTES: string[] = [
-  "1.7.0 — Classifiche di società e atleti con punti, filtri per categoria, disciplina, regione, livello, tipo gara, società e minimo gare.",
+  "1.8.0 — Classifiche FISO ufficiali con i punti FISO (Coppa Italia, Lista Base, Campionato Italiano di Società); per le altre gare statistiche senza punti: vittorie, podi, top 10, miglior tempo e distacco dal vincitore.",
+  "1.7.0 — Classifiche di società e atleti con filtri per categoria, disciplina, regione, livello, tipo gara, società e minimo gare.",
   "1.6.0 — Apertura a schermo intero: automatica per l'app installata e al primo tocco nel browser; pulsante Schermo intero nelle impostazioni.",
   "1.5.0 — Card da condividere (immagine, download e testo), animazioni GIF, serie e record, attributi, prossimi traguardi e mappa delle stagioni nel profilo.",
   "1.4.0 — Home riorganizzata (livello, scorciatoie, prossime gare, feed) e link per segnalare modifiche e suggerimenti.",

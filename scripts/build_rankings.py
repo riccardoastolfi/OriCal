@@ -7,12 +7,11 @@ from data/races.json. Writes:
 - public/rankings/rankings.json.gz: index of available years
   {"built": "YYYY-MM-DD", "years": {"2026": {"rows": 30985, "races": 160}, ...}}
 - public/rankings/year-YYYY.json.gz: compact result rows for that season
-  [[raceId, class, pos, athlete, club, points], ...]
+  [[raceId, class, pos, athlete, club, time], ...]
 
-Points per race: 100 to the winner, then proportional to the number of ranked
-athletes in the class (e.g. 2nd of 10 = 90, last of 10 = 10). Non-numeric
-positions (DNF, DNS, ...) get 0 points. The app aggregates points and lets the
-user filter by class, discipline, region, race level, race type and club.
+The app uses these rows for race statistics only (wins, podiums, top 10,
+places, best time, gap to the winner) and never computes its own points.
+Official FISO rankings are scraped separately by scripts/build_fiso_rankings.py.
 """
 
 import datetime
@@ -56,7 +55,7 @@ def main():
             continue
         with gzip.open(os.path.join(SEARCH_DIR, name), "rt", encoding="utf-8") as f:
             data = json.load(f)
-        for rid, cls, pos, athlete, club, _tm in data:
+        for rid, cls, pos, athlete, club, time_text in data:
             cls_n = normalize_class(cls)
             key = (rid, cls_n, pos, athlete, club)
             if key in seen:
@@ -65,35 +64,12 @@ def main():
             date = race_date.get(rid)
             if not date or not club or not athlete:
                 continue
-            rows.append([rid, cls_n, pos, athlete, club, date[:4]])
-
-    # Field size per race + class (ranked athletes), used for points.
-    field = {}
-    for rid, cls_n, pos, _athlete, _club, _year in rows:
-        n = pos_number(pos)
-        if n is None:
-            continue
-        k = (rid, cls_n)
-        cur = field.get(k)
-        if cur is None:
-            field[k] = [1, n]  # [count, max_pos]
-        else:
-            cur[0] += 1
-            if n > cur[1]:
-                cur[1] = n
+            rows.append([rid, cls_n, pos, athlete, club, time_text, date[:4]])
 
     years = {}
-    for rid, cls_n, pos, athlete, club, year in rows:
-        n = pos_number(pos)
-        pts = 0
-        if n is not None:
-            count, max_pos = field.get((rid, cls_n), (1, 1))
-            size = max(count, max_pos, 1)
-            pts = max(1, (100 * (size - n + 1) + size // 2) // size)
-            if n == 1:
-                pts = 100
+    for rid, cls_n, pos, athlete, club, time_text, year in rows:
         y = years.setdefault(year, {"rows": [], "races": set()})
-        y["rows"].append([rid, cls_n, pos, athlete, club, pts])
+        y["rows"].append([rid, cls_n, pos, athlete, club, time_text])
         y["races"].add(rid)
 
     os.makedirs(OUT_DIR, exist_ok=True)

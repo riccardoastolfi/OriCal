@@ -29,6 +29,9 @@ jobs:
       - name: Build season rankings
         run: python3 scripts/build_rankings.py
 
+      - name: Build official FISO rankings
+        run: python3 scripts/build_fiso_rankings.py
+
       - name: Write feed update time
         run: |
           python3 - <<'PY'

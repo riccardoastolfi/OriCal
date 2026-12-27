@@ -302,7 +302,11 @@
   margin-bottom: 10px;
 }
 
-.rank-filters-head {
+.rank-source {
+  margin-bottom: 10px;
+}
+
+.rank-reset {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -367,6 +371,18 @@
 
 .rank-more {
   margin-top: 10px;
+}
+
+.rank-sub-stats {
+  margin-top: 2px;
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.rank-fiso-link {
+  color: var(--strava);
+  font-weight: 700;
+  text-decoration: none;
 }
 
 .rank-list {
@@ -457,6 +473,14 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--muted2);
+}
+
+.rank-sub.rank-sub-stats {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.35;
+  margin-top: 2px;
 }
 
 @media (max-width: 900px) {
