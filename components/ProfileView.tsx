@@ -1,0 +1,595 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { Race } from "@/lib/types";
+import { dateParts, entriesInfo, formatDateShort, relativeLabel } from "@/lib/format";
+import { downloadRaceIcs } from "@/lib/calendar";
+import {
+  athleteKey,
+  computeAchievements,
+  computeStats,
+  getAthleteResults,
+  initials,
+  isPodium,
+  norm,
+  posLabel,
+  sameAthlete,
+  searchAthletes,
+  sortResultsByDate,
+  type AthleteCandidate,
+  type AthleteIdentity,
+  type AthleteResult,
+} from "@/lib/athlete";
+
+type Props = {
+  athlete: AthleteIdentity | null;
+  isMe: boolean;
+  myAthlete: AthleteIdentity | null;
+  races: Race[];
+  raceById: Map<string, Race>;
+  today: string;
+  favorites: string[];
+  following: AthleteIdentity[];
+  followingClubs: string[];
+  onToggleFollow: (a: AthleteIdentity) => void;
+  onToggleFollowClub: (club: string) => void;
+  onSetAsMe: (a: AthleteIdentity) => void;
+  onClearIdentity: () => void;
+  onOpenRace: (id: string) => void;
+  onOpenMyRaces: () => void;
+  onOpenClub: (club: string) => void;
+  onShare: (text: string, url: string) => void;
+  onBack?: () => void;
+  canCancelPicker?: boolean;
+  onCancelPicker?: () => void;
+  onOpenSearch: () => void;
+};
+
+const RESULTS_PAGE = 25;
+
+export default function ProfileView({
+  athlete,
+  isMe,
+  myAthlete,
+  races,
+  raceById,
+  today,
+  favorites,
+  following,
+  followingClubs,
+  onToggleFollow,
+  onToggleFollowClub,
+  onSetAsMe,
+  onClearIdentity,
+  onOpenRace,
+  onOpenMyRaces,
+  onOpenClub,
+  onShare,
+  onBack,
+  canCancelPicker,
+  onCancelPicker,
+  onOpenSearch,
+}: Props) {
+  // ----- Profile data -----
+  const [results, setResults] = useState<AthleteResult[] | null>(null);
+  const [error, setError] = useState(false);
+  const [shown, setShown] = useState(RESULTS_PAGE);
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const savedTimer = useRef<number | null>(null);
+
+  const targetKey = athlete ? athleteKey(athlete.name, athlete.club) : "";
+
+  useEffect(() => {
+    setResults(null);
+    setError(false);
+    setShown(RESULTS_PAGE);
+    if (!athlete) return;
+    let alive = true;
+    setResults(null);
+    getAthleteResults(athlete.name, athlete.club)
+      .then((rows) => {
+        if (!alive || !rows) return;
+        setResults(sortResultsByDate(rows, raceById));
+      })
+      .catch(() => {
+        if (alive) setError(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [targetKey, raceById, athlete]);
+
+  useEffect(() => {
+    return () => {
+      if (savedTimer.current) window.clearTimeout(savedTimer.current);
+    };
+  }, []);
+
+  // ----- Picker (when there is no "me" yet) -----
+  const [pickQ, setPickQ] = useState("");
+  const [candidates, setCandidates] = useState<AthleteCandidate[] | null>(null);
+  const [pickLoading, setPickLoading] = useState(false);
+  const [pickMissing, setPickMissing] = useState(false);
+  const [pickedFor, setPickedFor] = useState("");
+
+  useEffect(() => {
+    if (athlete) return;
+    const nq = norm(pickQ.trim());
+    if (nq.length < 3) {
+      setCandidates(null);
+      setPickLoading(false);
+      setPickMissing(false);
+      setPickedFor("");
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      setPickLoading(true);
+      searchAthletes(nq)
+        .then((rows) => {
+          if (!alive) return;
+          if (!rows) {
+            setPickMissing(true);
+            setCandidates([]);
+          } else {
+            setPickMissing(false);
+            const withDates = rows.map((c) => ({
+              ...c,
+              // Sort by most recent race date using the race map.
+              latestRaceId: c.latestRaceId,
+            }));
+            withDates.sort(
+              (a, b) =>
+                (raceById.get(b.latestRaceId)?.date ?? "").localeCompare(
+                  raceById.get(a.latestRaceId)?.date ?? "",
+                ) ||
+                b.count - a.count ||
+                a.name.localeCompare(b.name, "it"),
+            );
+            setCandidates(withDates);
+          }
+          setPickedFor(nq);
+          setPickLoading(false);
+        })
+        .catch(() => {
+          if (!alive) return;
+          setPickMissing(true);
+          setCandidates([]);
+          setPickLoading(false);
+        });
+    }, 280);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [pickQ, athlete, raceById]);
+
+  const stats = useMemo(() => (results ? computeStats(results, raceById) : null), [results, raceById]);
+  const achievements = useMemo(
+    () => (results ? computeAchievements(results, raceById) : []),
+    [results, raceById],
+  );
+
+  const myUpcoming = useMemo(() => {
+    if (!isMe) return [];
+    const list = races.filter((r) => favorites.includes(r.id) && r.date >= today);
+    list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
+    return list;
+  }, [isMe, races, favorites, today]);
+
+  const saveToCalendar = (race: Race) => {
+    downloadRaceIcs(race);
+    setSavedId(race.id);
+    if (savedTimer.current) window.clearTimeout(savedTimer.current);
+    savedTimer.current = window.setTimeout(() => setSavedId(null), 2500);
+  };
+
+  const profileUrl = (a: AthleteIdentity) => {
+    const base = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "";
+    return `${base}?tab=profile&atleta=${encodeURIComponent(a.name)}&club=${encodeURIComponent(a.club)}`;
+  };
+
+  const shareProfile = (a: AthleteIdentity) => {
+    onShare(`Guarda il profilo di ${a.name} su OriCal`, profileUrl(a));
+  };
+
+  const shareResult = (r: AthleteResult) => {
+    const race = raceById.get(r.raceId);
+    if (!race) return;
+    const base = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "";
+    const parts = [r.name, race.name];
+    const line = [
+      r.pos ? posLabel(r.pos) : "",
+      r.cls,
+      r.time && r.time !== "00:00:00" ? r.time : "",
+      `${formatDateShort(race.date)} · ${race.place || race.province}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    onShare(
+      `${parts[0]}: ${line}`,
+      `${base}?gara=${encodeURIComponent(race.id)}`,
+    );
+  };
+
+  // ---------- Picker (no athlete selected yet) ----------
+  if (!athlete) {
+    return (
+      <div className="page-scroll">
+        <div className="page-inner profile-page">
+          {canCancelPicker && onCancelPicker && (
+            <button type="button" className="back-link" onClick={onCancelPicker}>
+              ← Torna al mio profilo
+            </button>
+          )}
+          <div className="card hero-card profile-picker">
+            <div className="hero-badge">👤</div>
+            <h2 className="hero-title">Crea il tuo profilo atleta</h2>
+            <p className="hero-text">
+              Cerca il tuo nome nei risultati FISO. OriCal raccoglie le tue gare, i piazzamenti, le
+              statistiche e i tuoi obiettivi. I dati restano su questo dispositivo.
+            </p>
+            <label className="field">
+              <span>Cognome e nome</span>
+              <input
+                type="search"
+                className="retro-input"
+                value={pickQ}
+                onChange={(e) => setPickQ(e.target.value)}
+                placeholder="Es. Rossi Mario"
+                aria-label="Cerca il tuo nome nei risultati"
+              />
+            </label>
+            <p className="hint">
+              Scrivi almeno 3 lettere del cognome. I risultati vengono dalle gare FISO pubblicate.
+            </p>
+
+            {pickLoading && (
+              <div className="results-loading">
+                <span className="spinner" /> Ricerca in corso…
+              </div>
+            )}
+            {!pickLoading && pickMissing && (
+              <p className="results-empty">Indice risultati non disponibile. Riprova più tardi.</p>
+            )}
+            {!pickLoading && !pickMissing && pickedFor && candidates && candidates.length === 0 && (
+              <p className="results-empty">Nessun atleta trovato per “{pickQ.trim()}”. Prova con il solo cognome.</p>
+            )}
+            {!pickLoading && candidates && candidates.length > 0 && (
+              <div className="picker-list">
+                <p className="results-summary">{candidates.length} atleti trovati · scegli il tuo nome e la tua società</p>
+                {candidates.map((c) => {
+                  const latest = raceById.get(c.latestRaceId);
+                  return (
+                    <button
+                      type="button"
+                      key={`${c.name}|${c.club}`}
+                      className="picker-row"
+                      onClick={() => onSetAsMe({ name: c.name, club: c.club })}
+                    >
+                      <span className="avatar">{initials(c.name)}</span>
+                      <span className="picker-main">
+                        <span className="picker-name">{c.name}</span>
+                        <span className="picker-club">{c.club || "Senza società"}</span>
+                        <span className="picker-meta">
+                          {c.count} risultat{c.count === 1 ? "o" : "i"}
+                          {latest ? ` · ultima gara ${formatDateShort(latest.date)}` : ""}
+                        </span>
+                      </span>
+                      <span className="picker-go">Sono io →</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <button type="button" className="btn-ghost" onClick={onOpenSearch}>
+              Cerca invece nei risultati di una gara
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ---------- Athlete profile ----------
+  const isFollowing = following.some((f) => sameAthlete(f, athlete));
+  const latestClass = results?.find((r) => r.cls)?.cls ?? "";
+  const maxYear = stats && stats.years.length > 0 ? Math.max(...stats.years.map((y) => y.count)) : 0;
+  const yearsToShow = stats ? stats.years.slice(-8) : [];
+
+  return (
+    <div className="page-scroll">
+      <div className="page-inner profile-page">
+        {onBack && (
+          <button type="button" className="back-link" onClick={onBack}>
+            ← Indietro
+          </button>
+        )}
+
+        <div className="card profile-head">
+          <div className="profile-top">
+            <span className="avatar avatar-lg">{initials(athlete.name)}</span>
+            <div className="profile-id">
+              <h2>{athlete.name}</h2>
+              {athlete.club ? (
+                <button type="button" className="club-link" onClick={() => onOpenClub(athlete.club)}>
+                  {athlete.club}
+                </button>
+              ) : (
+                <span className="profile-sub">Senza società</span>
+              )}
+              <div className="profile-chips">
+                {isMe && <span className="tag tag-orange">Il tuo profilo</span>}
+                {latestClass && <span className="tag tag-soft">Categoria {latestClass}</span>}
+                {results && (
+                  <span className="tag tag-soft">
+                    {stats?.seasons ?? 0} {(stats?.seasons ?? 0) === 1 ? "stagione" : "stagioni"}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="profile-actions">
+            {!isMe && (
+              <button
+                type="button"
+                className={`btn-primary${isFollowing ? " following" : ""}`}
+                onClick={() => onToggleFollow(athlete)}
+              >
+                {isFollowing ? "✓ Segui già" : "+ Segui"}
+              </button>
+            )}
+            {!isMe && (
+              <button type="button" className="btn-outline" onClick={() => onSetAsMe(athlete)}>
+                Sono io
+              </button>
+            )}
+            <button type="button" className="btn-outline" onClick={() => shareProfile(athlete)}>
+              ⤴ Condividi
+            </button>
+            {isMe && (
+              <button type="button" className="btn-ghost" onClick={onClearIdentity}>
+                Cambia atleta
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!results && !error && (
+          <div className="card">
+            <div className="results-loading">
+              <span className="spinner" /> Carico i risultati…
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="card">
+            <p className="results-empty">Non è stato possibile caricare i risultati. Riprova più tardi.</p>
+          </div>
+        )}
+
+        {results && stats && (
+          <>
+            <div className="stat-grid">
+              <div className="stat-card">
+                <span className="stat-num">{stats.total}</span>
+                <span className="stat-label">Gare</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-num">{stats.podiums}</span>
+                <span className="stat-label">Podi</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-num">{stats.wins}</span>
+                <span className="stat-label">Vittorie</span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-num">{stats.seasons}</span>
+                <span className="stat-label">Stagioni</span>
+              </div>
+            </div>
+
+            {stats.years.length > 0 && (
+              <section className="card">
+                <div className="card-head">
+                  <h3>Gare per anno</h3>
+                  {stats.bestYear && (
+                    <span className="card-note">
+                      Migliore: {stats.bestYear.year} ({stats.bestYear.count})
+                    </span>
+                  )}
+                </div>
+                <div className="year-chart" role="img" aria-label="Numero di gare per anno">
+                  {yearsToShow.map((y) => (
+                    <div className="year-col" key={y.year}>
+                      <span className="year-value">{y.count}</span>
+                      <div className="year-track">
+                        <div
+                          className={`year-bar${stats.bestYear?.year === y.year ? " best" : ""}`}
+                          style={{ height: `${maxYear > 0 ? Math.max(8, (y.count / maxYear) * 100) : 0}%` }}
+                        />
+                      </div>
+                      <span className="year-label">{y.year.slice(2)}</span>
+                    </div>
+                  ))}
+                </div>
+                {stats.disciplines.length > 0 && (
+                  <div className="disc-row">
+                    {stats.disciplines.map((d) => (
+                      <span className="chip" key={d.name}>
+                        {d.name} · {d.count}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <section className="card">
+              <div className="card-head">
+                <h3>Obiettivi</h3>
+                <span className="card-note">
+                  {achievements.filter((a) => a.unlocked).length}/{achievements.length} sbloccati
+                </span>
+              </div>
+              <div className="badge-grid">
+                {achievements.map((a) => (
+                  <div
+                    key={a.id}
+                    className={`badge-item${a.unlocked ? " unlocked" : ""}`}
+                    title={a.desc}
+                  >
+                    <span className="badge-icon">{a.icon}</span>
+                    <span className="badge-body">
+                      <span className="badge-title">{a.title}</span>
+                      <span className="badge-desc">{a.desc}</span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {isMe && (
+              <section className="card">
+                <div className="card-head">
+                  <h3>Le mie gare</h3>
+                  <button type="button" className="link-btn" onClick={onOpenMyRaces}>
+                    Gestisci ★ ({myUpcoming.length}) →
+                  </button>
+                </div>
+                {myUpcoming.length === 0 ? (
+                  <p className="hint">
+                    Nessuna gara in programma salvata. Tocca ☆ su una gara per aggiungerla qui.
+                  </p>
+                ) : (
+                  <div className="myrace-list">
+                    {myUpcoming.slice(0, 3).map((race) => {
+                      const dp = dateParts(race.date);
+                      const ent = entriesInfo(race, today);
+                      return (
+                        <div key={race.id} className="myrace-row">
+                          <button type="button" className="myrace-main" onClick={() => onOpenRace(race.id)}>
+                            <span className="date-badge future">
+                              <span className="day">{dp.day}</span>
+                              <span className="month">{dp.month}</span>
+                            </span>
+                            <span className="myrace-info">
+                              <span className="myrace-name">{race.name}</span>
+                              <span className="myrace-meta">
+                                {race.place || race.region} · {relativeLabel(race.date, today)}
+                              </span>
+                              {ent && <span className={`myrace-entries tone-${ent.tone}`}>{ent.text}</span>}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`cal-btn${savedId === race.id ? " saved" : ""}`}
+                            onClick={() => saveToCalendar(race)}
+                            aria-label={`Aggiungi ${race.name} al calendario`}
+                          >
+                            {savedId === race.id ? "✓" : "＋ Cal"}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <section className="card">
+              <div className="card-head">
+                <h3>Risultati</h3>
+                <span className="card-note">{results.length} in totale</span>
+              </div>
+              {results.length === 0 ? (
+                <p className="hint">Nessun risultato pubblicato per questo atleta.</p>
+              ) : (
+                <>
+                  <div className="res-list">
+                    {results.slice(0, shown).map((r, idx) => {
+                      const race = raceById.get(r.raceId);
+                      if (!race) return null;
+                      const podium = isPodium(r.pos);
+                      return (
+                        <div className="res-item" key={`${r.raceId}-${r.cls}-${idx}`}>
+                          <button type="button" className="res-main" onClick={() => onOpenRace(r.raceId)}>
+                            <span className="res-date">{formatDateShort(race.date)}</span>
+                            <span className="res-info">
+                              <span className="res-race">{race.name}</span>
+                              <span className="res-sub">
+                                {race.place || race.province} · {r.cls}
+                              </span>
+                            </span>
+                            <span className={`res-pos${podium ? " podium" : ""}`}>
+                              {r.pos ? posLabel(r.pos) : r.time && r.time !== "00:00:00" ? r.time : "—"}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="res-share"
+                            onClick={() => shareResult(r)}
+                            aria-label="Condividi questo risultato"
+                            title="Condividi risultato"
+                          >
+                            ⤴
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {shown < results.length && (
+                    <button
+                      type="button"
+                      className="btn-outline block"
+                      onClick={() => setShown((v) => v + RESULTS_PAGE * 2)}
+                    >
+                      Mostra altri ({results.length - shown})
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+
+            {isMe && (
+              <section className="card settings-card">
+                <h3>Altro</h3>
+                <div className="settings-links">
+                  <button type="button" className="btn-outline" onClick={onOpenMyRaces}>
+                    ★ Mie gare
+                  </button>
+                  <button type="button" className="btn-outline" onClick={onOpenSearch}>
+                    ⌕ Cerca risultati
+                  </button>
+                  <a
+                    className="btn-outline"
+                    href="https://control-31.vercel.app/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    ▶ Gioca Control-31
+                  </a>
+                </div>
+                {athlete.club && (
+                  <p className="hint">
+                    Segui anche la tua società:{" "}
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => onToggleFollowClub(athlete.club)}
+                    >
+                      {followingClubs.some((c) => norm(c) === norm(athlete.club))
+                        ? "✓ Società seguita"
+                        : `Segui ${athlete.club}`}
+                    </button>
+                  </p>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

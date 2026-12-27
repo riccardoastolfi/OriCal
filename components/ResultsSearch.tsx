@@ -9,6 +9,7 @@ type Props = {
   races: Race[];
   onClose: () => void;
   onSelect: (id: string) => void;
+  onOpenAthlete: (a: { name: string; club: string }) => void;
 };
 
 // [raceId, class, pos, athlete, club, time]
@@ -56,7 +57,7 @@ async function decodeGzJson(res: Response): Promise<unknown> {
   return JSON.parse(await res.text());
 }
 
-export default function ResultsSearch({ open, races, onClose, onSelect }: Props) {
+export default function ResultsSearch({ open, races, onClose, onSelect, onOpenAthlete }: Props) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [total, setTotal] = useState(0);
@@ -223,26 +224,36 @@ export default function ResultsSearch({ open, races, onClose, onSelect }: Props)
               </p>
               <div className="search-list">
                 {hits.map((hit, idx) => (
-                  <button
-                    type="button"
-                    key={`${hit.race.id}-${hit.name}-${hit.cls}-${idx}`}
-                    className="search-row"
-                    onClick={() => onSelect(hit.race.id)}
-                  >
-                    <span className="search-row-top">
-                      <span className="search-date">{formatDateShort(hit.race.date)}</span>
-                      <span className="search-race">{hit.race.name}</span>
-                    </span>
-                    <span className="search-athlete">
-                      {hit.pos && /^\d+$/.test(hit.pos) ? `${hit.pos}° ` : hit.pos ? `${hit.pos} ` : ""}
-                      {hit.name}
-                    </span>
-                    <span className="search-meta">
-                      {hit.cls}
-                      {hit.club ? ` · ${hit.club}` : ""}
-                      {hit.time && hit.time !== "00:00:00" ? ` · ${hit.time}` : ""}
-                    </span>
-                  </button>
+                  <div className="search-row" key={`${hit.race.id}-${hit.name}-${hit.cls}-${idx}`}>
+                    <button
+                      type="button"
+                      className="search-row-main"
+                      onClick={() => onSelect(hit.race.id)}
+                    >
+                      <span className="search-row-top">
+                        <span className="search-date">{formatDateShort(hit.race.date)}</span>
+                        <span className="search-race">{hit.race.name}</span>
+                      </span>
+                      <span className="search-athlete">
+                        {hit.pos && /^\d+$/.test(hit.pos) ? `${hit.pos}° ` : hit.pos ? `${hit.pos} ` : ""}
+                        {hit.name}
+                      </span>
+                      <span className="search-meta">
+                        {hit.cls}
+                        {hit.club ? ` · ${hit.club}` : ""}
+                        {hit.time && hit.time !== "00:00:00" ? ` · ${hit.time}` : ""}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="search-profile-btn"
+                      onClick={() => onOpenAthlete({ name: hit.name, club: hit.club })}
+                      title="Apri il profilo atleta"
+                      aria-label={`Apri il profilo di ${hit.name}`}
+                    >
+                      Profilo
+                    </button>
+                  </div>
                 ))}
               </div>
             </>

@@ -63,7 +63,7 @@ export default function WeekendView({
 
         {races.length === 0 ? (
           <div className="empty table-empty">
-            <p>NESSUNA GARA QUESTO WEEKEND CON QUESTI FILTRI.</p>
+            <p>Nessuna gara questo weekend con questi filtri.</p>
             {activeFilters > 0 && (
               <button type="button" className="px-btn red" onClick={onResetFilters}>
                 AZZERA FILTRI

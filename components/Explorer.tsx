@@ -28,6 +28,17 @@ import RacesTable from "./RacesTable";
 import MyRaces from "./MyRaces";
 import ResultsSearch from "./ResultsSearch";
 import WeekendView from "./WeekendView";
+import HomeView from "./HomeView";
+import ProfileView from "./ProfileView";
+import ClubsView from "./ClubsView";
+import {
+  athleteKey,
+  getFeed,
+  norm,
+  sameAthlete,
+  type AthleteIdentity,
+  type FeedItem,
+} from "@/lib/athlete";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -45,6 +56,7 @@ type Props = {
 
 type When = "all" | "future" | "past";
 type View = "map" | "table" | "weekend";
+type Tab = "home" | "map" | "races" | "club" | "profile";
 type SortMode = "smart" | "desc" | "asc";
 type SchoolMode = "tutte" | "escludi" | "solo";
 
@@ -61,6 +73,9 @@ const ALL_LEVELS = LEVELS.map((l) => l.code);
 const FAV_KEY = "orical-favorites-v1";
 const SNAP_KEY = "orical-fav-snapshots-v1";
 const NOTIFIED_KEY = "orical-notified-v1";
+const ATHLETE_KEY = "orical-athlete-v1";
+const FOLLOW_KEY = "orical-following-v1";
+const FOLLOW_CLUBS_KEY = "orical-following-clubs-v1";
 
 function localToday() {
   const d = new Date();
@@ -96,6 +111,18 @@ export default function Explorer({ races, today: serverToday }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   const [view, setView] = useState<View>("map");
+  const [tab, setTab] = useState<Tab>("home");
+  const [prevTab, setPrevTab] = useState<Tab>("home");
+
+  // Athlete profile ("me"), viewed profiles, followed athletes and clubs.
+  const [myAthlete, setMyAthlete] = useState<AthleteIdentity | null>(null);
+  const [viewedAthlete, setViewedAthlete] = useState<AthleteIdentity | null>(null);
+  const [pickingIdentity, setPickingIdentity] = useState(false);
+  const [following, setFollowing] = useState<AthleteIdentity[]>([]);
+  const [followingClubs, setFollowingClubs] = useState<string[]>([]);
+  const [clubQuery, setClubQuery] = useState("");
+  const [feed, setFeed] = useState<FeedItem[] | null>(null);
+  const [feedLoading, setFeedLoading] = useState(false);
 
   // Drawers
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -163,6 +190,31 @@ export default function Explorer({ races, today: serverToday }: Props) {
       if (pSort === "smart" || pSort === "desc" || pSort === "asc") setSort(pSort);
       const pView = params.get("view");
       if (pView === "map" || pView === "table" || pView === "weekend") setView(pView);
+
+      // Tabs: new links use tab=..., old shared links only had view=table|weekend|map.
+      const pTab = params.get("tab");
+      const isTab = (t: string | null): t is Tab =>
+        t === "home" || t === "map" || t === "races" || t === "club" || t === "profile";
+      const pSocieta = params.get("societa");
+      if (pSocieta) setClubQuery(pSocieta);
+      const pAtleta = params.get("atleta");
+      const pClub = params.get("club");
+      if (pAtleta) setViewedAthlete({ name: pAtleta, club: pClub || "" });
+      if (isTab(pTab)) {
+        setTab(pTab);
+        if (pTab === "map") setView("map");
+        else if (pTab === "races") setView(pView === "weekend" ? "weekend" : "table");
+      } else if (pView === "table" || pView === "weekend") {
+        setTab("races");
+      } else if (pView === "map") {
+        setTab("map");
+      } else if (pAtleta) {
+        setTab("profile");
+      } else if (pSocieta) {
+        setTab("club");
+      }
+      const pGara = params.get("gara");
+      if (pGara) setSelectedId(pGara);
     } catch {
       /* ignore malformed URLs */
     }
@@ -173,13 +225,56 @@ export default function Explorer({ races, today: serverToday }: Props) {
     } catch {
       /* ignore storage errors */
     }
+    try {
+      const raw = localStorage.getItem(ATHLETE_KEY);
+      if (raw) {
+        const a = JSON.parse(raw) as unknown;
+        if (a && typeof a === "object" && typeof (a as AthleteIdentity).name === "string") {
+          setMyAthlete({
+            name: (a as AthleteIdentity).name,
+            club: typeof (a as AthleteIdentity).club === "string" ? (a as AthleteIdentity).club : "",
+          });
+        }
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+    try {
+      const raw = localStorage.getItem(FOLLOW_KEY);
+      const list = raw ? (JSON.parse(raw) as unknown) : [];
+      if (Array.isArray(list)) {
+        setFollowing(
+          list.filter(
+            (x): x is AthleteIdentity =>
+              Boolean(x) && typeof x === "object" && typeof (x as AthleteIdentity).name === "string",
+          ),
+        );
+      }
+    } catch {
+      /* ignore storage errors */
+    }
+    try {
+      const raw = localStorage.getItem(FOLLOW_CLUBS_KEY);
+      const list = raw ? (JSON.parse(raw) as unknown) : [];
+      if (Array.isArray(list)) setFollowingClubs(list.filter((x): x is string => typeof x === "string"));
+    } catch {
+      /* ignore storage errors */
+    }
     setNotifyPerm(getNotifyPermission());
     setHydrated(true);
   }, []);
 
-  // Keep the URL in sync with filters, sort and view, so the link can be shared.
+  // Keep the URL in sync with tab, filters, sort and view, so the link can be shared.
   const buildQuery = useCallback(() => {
     const p = new URLSearchParams();
+    if (tab !== "home") p.set("tab", tab);
+    if (tab === "races" && view === "weekend") p.set("view", "weekend");
+    if (tab === "profile" && viewedAthlete) {
+      p.set("atleta", viewedAthlete.name);
+      if (viewedAthlete.club) p.set("club", viewedAthlete.club);
+    }
+    if (tab === "club" && clubQuery.trim()) p.set("societa", clubQuery.trim());
+    if (selectedId) p.set("gara", selectedId);
     if (query.trim()) p.set("q", query.trim());
     if (when !== "future") p.set("when", when);
     if (disciplines.length !== ALL_DISCIPLINES.length) p.set("disc", disciplines.join(","));
@@ -190,9 +285,8 @@ export default function Explorer({ races, today: serverToday }: Props) {
     if (school !== "tutte") p.set("school", school);
     if (onlyResults) p.set("res", "1");
     if (sort !== "smart") p.set("sort", sort);
-    if (view !== "map") p.set("view", view);
     return p.toString();
-  }, [query, when, disciplines, levels, year, month, organo, school, onlyResults, sort, view]);
+  }, [tab, view, viewedAthlete, clubQuery, selectedId, query, when, disciplines, levels, year, month, organo, school, onlyResults, sort]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -209,6 +303,35 @@ export default function Explorer({ races, today: serverToday }: Props) {
       /* storage may be unavailable */
     }
   }, [hydrated, favorites]);
+
+  // Persist athlete profile, followed athletes and clubs on this device.
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      if (myAthlete) localStorage.setItem(ATHLETE_KEY, JSON.stringify(myAthlete));
+      else localStorage.removeItem(ATHLETE_KEY);
+    } catch {
+      /* storage may be unavailable */
+    }
+  }, [hydrated, myAthlete]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(FOLLOW_KEY, JSON.stringify(following));
+    } catch {
+      /* ignore */
+    }
+  }, [hydrated, following]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(FOLLOW_CLUBS_KEY, JSON.stringify(followingClubs));
+    } catch {
+      /* ignore */
+    }
+  }, [hydrated, followingClubs]);
 
   // Register the service worker (installable app + offline shell).
   useEffect(() => {
@@ -482,10 +605,49 @@ export default function Explorer({ races, today: serverToday }: Props) {
     return [...future, ...past];
   }, [races, favorites, today]);
 
-  const stats = useMemo(() => {
-    const future = races.filter((r) => r.date >= today).length;
-    return { total: races.length, future, withResults: races.filter((r) => r.hasResults).length };
-  }, [races, today]);
+  const favoriteUpcoming = useMemo(
+    () => favoriteRaces.filter((r) => r.date >= today),
+    [favoriteRaces, today],
+  );
+
+  const raceById = useMemo(() => {
+    const map = new Map<string, Race>();
+    for (const r of races) map.set(r.id, r);
+    return map;
+  }, [races]);
+
+  // Resolve which profile is on screen: my profile, or another athlete opened from a club/search.
+  const viewingAthlete = pickingIdentity ? null : viewedAthlete ?? myAthlete;
+  const viewingIsMe = !pickingIdentity && (!viewedAthlete || sameAthlete(viewedAthlete, myAthlete));
+
+  // Activity feed for followed athletes and clubs.
+  const followFeedKey =
+    following.map((f) => athleteKey(f.name, f.club)).join(",") + "|" + followingClubs.map((c) => norm(c)).join(",");
+  useEffect(() => {
+    if (!hydrated) return;
+    if (following.length === 0 && followingClubs.length === 0) {
+      setFeed([]);
+      setFeedLoading(false);
+      return;
+    }
+    let alive = true;
+    setFeedLoading(true);
+    getFeed(following, followingClubs, raceById, 15)
+      .then((items) => {
+        if (!alive) return;
+        setFeed(items);
+        setFeedLoading(false);
+      })
+      .catch(() => {
+        if (!alive) return;
+        setFeed([]);
+        setFeedLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, followFeedKey, raceById]);
 
   const filterKey = `${query}|${when}|${disciplines.join(",")}|${levels.join(",")}|${year}|${month}|${organo}|${school}|${onlyResults}|${sort}`;
   useEffect(() => {
@@ -559,6 +721,101 @@ export default function Explorer({ races, today: serverToday }: Props) {
     setFocusNonce((n) => n + 1);
   };
 
+  const openRaceFromAnywhere = useCallback((id: string) => {
+    setSelectedId(id);
+    setFocusNonce((n) => n + 1);
+  }, []);
+
+  const scrollPageTop = () => {
+    if (typeof document === "undefined") return;
+    document.querySelectorAll(".page-scroll").forEach((el) => el.scrollTo({ top: 0 }));
+  };
+
+  const goTab = (next: Tab) => {
+    setPrevTab(tab);
+    setTab(next);
+    setPickingIdentity(false);
+    if (next === "map") {
+      setView("map");
+    } else if (next === "races") {
+      setView((v) => (v === "map" ? "table" : v));
+    } else if (next === "profile") {
+      setViewedAthlete(null);
+    }
+    setFiltersOpen(false);
+    setListOpen(false);
+    setMyRacesOpen(false);
+    setSearchOpen(false);
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const openAthlete = (a: AthleteIdentity) => {
+    setPrevTab(tab === "profile" || tab === "club" ? prevTab : tab);
+    setViewedAthlete(a);
+    setPickingIdentity(false);
+    setTab("profile");
+    setSearchOpen(false);
+    setMyRacesOpen(false);
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const openAthleteFromSearch = (a: AthleteIdentity) => {
+    setPrevTab("home");
+    setViewedAthlete(a);
+    setPickingIdentity(false);
+    setTab("profile");
+    setSearchOpen(false);
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const openClub = (name: string) => {
+    setClubQuery(name);
+    setViewedAthlete(null);
+    setPickingIdentity(false);
+    setTab("club");
+    setSearchOpen(false);
+    setMyRacesOpen(false);
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const setAsMe = (a: AthleteIdentity) => {
+    setMyAthlete(a);
+    setViewedAthlete(null);
+    setPickingIdentity(false);
+    showToast("PROFILO ATLETA SALVATO");
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const clearIdentity = () => {
+    setPickingIdentity(true);
+    setViewedAthlete(null);
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const cancelPicker = () => {
+    setPickingIdentity(false);
+    window.setTimeout(scrollPageTop, 0);
+  };
+
+  const toggleFollow = useCallback(
+    (a: AthleteIdentity) => {
+      const has = following.some((f) => sameAthlete(f, a));
+      setFollowing(has ? following.filter((f) => !sameAthlete(f, a)) : [...following, a]);
+      showToast(has ? "NON SEGUI PIÙ QUESTO ATLETA" : `SEGUI ${a.name}`);
+    },
+    [following, showToast],
+  );
+
+  const toggleFollowClub = useCallback(
+    (club: string) => {
+      const k = norm(club);
+      const has = followingClubs.some((c) => norm(c) === k);
+      setFollowingClubs(has ? followingClubs.filter((c) => norm(c) !== k) : [...followingClubs, club]);
+      showToast(has ? "SOCIETÀ NON SEGUITA" : `SEGUI ${club}`);
+    },
+    [followingClubs, showToast],
+  );
+
   const openFilters = () => {
     setFiltersOpen(true);
     setListOpen(false);
@@ -567,7 +824,13 @@ export default function Explorer({ races, today: serverToday }: Props) {
   };
   const switchView = (next: View) => {
     setView(next);
-    if (next !== "map") setListOpen(false);
+    if (next === "map") {
+      setTab("map");
+    } else {
+      setTab("races");
+      setListOpen(false);
+    }
+    window.setTimeout(scrollPageTop, 0);
   };
   const openList = () => {
     setListOpen(true);
@@ -594,6 +857,25 @@ export default function Explorer({ races, today: serverToday }: Props) {
     const ok = await copyText(url);
     showToast(ok ? "LINK COPIATO: INCOLLALO IN UNA CHAT" : "COPIA NON RIUSCITA", 3600);
   };
+
+  const shareText = useCallback(
+    async (text: string, url: string) => {
+      const nav = navigator as Navigator & {
+        share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;
+      };
+      if (nav.share) {
+        try {
+          await nav.share({ title: "OriCal", text, url });
+          return;
+        } catch (err) {
+          if ((err as { name?: string } | null)?.name === "AbortError") return;
+        }
+      }
+      const ok = await copyText(`${text}\n${url}`);
+      showToast(ok ? "LINK COPIATO: INCOLLALO IN UNA CHAT" : "COPIA NON RIUSCITA", 3600);
+    },
+    [showToast],
+  );
 
   const enableNotifications = async () => {
     const p = await requestNotifyPermission();
@@ -627,7 +909,7 @@ export default function Explorer({ races, today: serverToday }: Props) {
   const shown = filtered.slice(0, visible);
 
   return (
-    <div className="app">
+    <div className={`app tab-${tab}`}>
       <MapView
         races={filtered}
         selectedId={selectedId}
@@ -635,10 +917,45 @@ export default function Explorer({ races, today: serverToday }: Props) {
         focusNonce={focusNonce}
         today={today}
         fitKey={filterKey}
-        hidden={view !== "map"}
+        hidden={tab !== "map"}
       />
 
-      {view === "table" && (
+      {tab === "home" && (
+        <HomeView
+          today={today}
+          myAthlete={myAthlete}
+          favoriteUpcoming={favoriteUpcoming}
+          favoriteCount={favorites.length}
+          weekendRaces={weekendRaces}
+          saturday={saturday}
+          sunday={sunday}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+          onOpenRace={openRaceFromAnywhere}
+          onOpenProfile={() => goTab("profile")}
+          onOpenWeekend={() => {
+            setView("weekend");
+            setTab("races");
+            window.setTimeout(scrollPageTop, 0);
+          }}
+          onOpenRaces={() => {
+            setView("table");
+            setTab("races");
+            window.setTimeout(scrollPageTop, 0);
+          }}
+          onOpenMyRaces={openMyRaces}
+          onOpenSearch={openSearch}
+          onOpenClubs={() => goTab("club")}
+          feed={feed}
+          feedLoading={feedLoading}
+          following={following}
+          followingClubs={followingClubs}
+          canInstall={canInstall}
+          onInstall={handleInstall}
+        />
+      )}
+
+      {tab === "races" && view === "table" && (
         <RacesTable
           races={shown}
           total={filtered.length}
@@ -656,7 +973,7 @@ export default function Explorer({ races, today: serverToday }: Props) {
         />
       )}
 
-      {view === "weekend" && (
+      {tab === "races" && view === "weekend" && (
         <WeekendView
           races={weekendRaces}
           saturday={saturday}
@@ -670,114 +987,182 @@ export default function Explorer({ races, today: serverToday }: Props) {
         />
       )}
 
-      <header className="hud-top">
-        <div className="brand">
-          <img src="/icons/icon-192.png" alt="" width={38} height={38} className="brand-icon" />
-          <div className="brand-text">
-            <h1>ORICAL</h1>
-            <p>GARE DI ORIENTEERING · ITALIA</p>
-          </div>
-        </div>
-        <div className="hud-stats">
-          <span>
-            <b>{stats.total}</b> GARE
+      {tab === "club" && (
+        <ClubsView
+          query={clubQuery}
+          onQueryChange={setClubQuery}
+          raceById={raceById}
+          following={following}
+          followingClubs={followingClubs}
+          myClub={myAthlete?.club}
+          onToggleFollow={toggleFollow}
+          onToggleFollowClub={toggleFollowClub}
+          onOpenAthlete={openAthlete}
+          onOpenRace={openRaceFromAnywhere}
+          onShare={shareText}
+        />
+      )}
+
+      {tab === "profile" && (
+        <ProfileView
+          athlete={viewingAthlete}
+          isMe={viewingIsMe}
+          myAthlete={myAthlete}
+          races={races}
+          raceById={raceById}
+          today={today}
+          favorites={favorites}
+          following={following}
+          followingClubs={followingClubs}
+          onToggleFollow={toggleFollow}
+          onToggleFollowClub={toggleFollowClub}
+          onSetAsMe={setAsMe}
+          onClearIdentity={clearIdentity}
+          onOpenRace={openRaceFromAnywhere}
+          onOpenMyRaces={openMyRaces}
+          onOpenClub={openClub}
+          onShare={shareText}
+          onBack={
+            viewedAthlete
+              ? () => goTab(prevTab === "profile" ? "home" : prevTab)
+              : undefined
+          }
+          canCancelPicker={pickingIdentity && Boolean(myAthlete)}
+          onCancelPicker={cancelPicker}
+          onOpenSearch={openSearch}
+        />
+      )}
+
+      <header className="topbar">
+        <button type="button" className="brand" onClick={() => goTab("home")} aria-label="OriCal, torna alla home">
+          <img src="/icons/icon-192.png" alt="" width={32} height={32} className="brand-icon" />
+          <span className="brand-text">
+            <span className="brand-title">OriCal</span>
+            <span className="brand-sub">Gare di orienteering</span>
           </span>
-          <span className="pink">
-            <b>{stats.future}</b> IN PROGRAMMA
-          </span>
-          <span className="green">
-            <b>{stats.withResults}</b> CON RISULTATI
-          </span>
-        </div>
-        <nav className="hud-actions">
+        </button>
+        <div className="topbar-actions">
           <button
             type="button"
-            className="px-btn cyan"
+            className="icon-action"
+            onClick={openSearch}
+            aria-label="Cerca un atleta o una società nei risultati"
+            title="Cerca atleta o società"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="icon-action"
             onClick={() => refreshApp(true)}
             disabled={refreshing}
-            title="Aggiorna le gare e i risultati"
+            aria-label="Aggiorna i dati"
+            title="Aggiorna"
           >
-            {refreshing ? "CARICO..." : "↻ AGGIORNA"}
+            <svg viewBox="0 0 24 24" aria-hidden="true" className={refreshing ? "spin" : ""}>
+              <path d="M20 11a8 8 0 1 0-2.3 6.3" />
+              <path d="M20 4v7h-7" />
+            </svg>
           </button>
-          <button
-            type="button"
-            className="px-btn green"
-            onClick={openMyRaces}
-            title="Le gare che hai salvato"
-          >
-            ★ MIE GARE{favorites.length > 0 ? ` (${favorites.length})` : ""}
-          </button>
-          <button
-            type="button"
-            className="px-btn yellow"
-            onClick={openSearch}
-            title="Cerca un atleta o una società nei risultati"
-          >
-            ⌕ ATLETI
-          </button>
-          {canInstall && (
-            <button type="button" className="px-btn yellow" onClick={handleInstall}>
-              ▼ INSTALLA APP
-            </button>
-          )}
-          <a
-            className="px-btn pink"
-            href="https://control-31.vercel.app/"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            ▶ GIOCA: CONTROL-31
-          </a>
-        </nav>
+        </div>
       </header>
 
-      <div className="hud-bottom">
-        <button type="button" className="arcade-btn green" onClick={openFilters}>
-          ☰ FILTRI
-          {activeFilters > 0 && <span className="badge">{activeFilters}</span>}
-        </button>
-        <div className="map-legend">
-          <span>
-            <i className="dot dot-future" /> IN PROGRAMMA
-          </span>
-          <span>
-            <i className="dot dot-past-results" /> CON RISULTATI
-          </span>
-          <span>
-            <i className="dot dot-past" /> SENZA RISULTATI
-          </span>
+      {tab === "races" && (
+        <div className="races-bar">
+          <div className="segmented slim" role="group" aria-label="Vista gare">
+            <button
+              type="button"
+              className={view === "table" ? "active" : ""}
+              aria-pressed={view === "table"}
+              onClick={() => switchView("table")}
+            >
+              Elenco
+            </button>
+            <button
+              type="button"
+              className={view === "weekend" ? "active" : ""}
+              aria-pressed={view === "weekend"}
+              onClick={() => switchView("weekend")}
+            >
+              Weekend
+            </button>
+          </div>
+          <button type="button" className="btn-pill filter-pill" onClick={openFilters}>
+            ☰ Filtri
+            {activeFilters > 0 && <span className="badge">{activeFilters}</span>}
+          </button>
         </div>
-        <button type="button" className="arcade-btn yellow" onClick={openList}>
-          ★ GARE ({filtered.length})
-        </button>
-      </div>
+      )}
 
-      <div className="view-switch" role="group" aria-label="Tipo di vista">
-        <button
-          type="button"
-          className={view === "map" ? "active" : ""}
-          aria-pressed={view === "map"}
-          onClick={() => switchView("map")}
-        >
-          MAPPA
+      {tab === "map" && (
+        <div className="hud-bottom">
+          <button type="button" className="arcade-btn primary" onClick={openFilters}>
+            ☰ Filtri
+            {activeFilters > 0 && <span className="badge">{activeFilters}</span>}
+          </button>
+          <div className="map-legend">
+            <span>
+              <i className="dot dot-future" /> In programma
+            </span>
+            <span>
+              <i className="dot dot-past-results" /> Con risultati
+            </span>
+            <span>
+              <i className="dot dot-past" /> Senza risultati
+            </span>
+          </div>
+          <button type="button" className="arcade-btn" onClick={openList}>
+            Elenco gare ({filtered.length})
+          </button>
+        </div>
+      )}
+
+      <nav className="bottom-nav" aria-label="Sezioni di OriCal">
+        <button type="button" className={tab === "home" ? "active" : ""} onClick={() => goTab("home")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 11l9-8 9 8" />
+            <path d="M5 10v10h14V10" />
+          </svg>
+          <span>Home</span>
+        </button>
+        <button type="button" className={tab === "map" ? "active" : ""} onClick={() => goTab("map")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z" />
+            <path d="M9 4v14M15 6v14" />
+          </svg>
+          <span>Mappa</span>
+        </button>
+        <button type="button" className={tab === "races" ? "active" : ""} onClick={() => goTab("races")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="3" />
+            <path d="M16 3v4M8 3v4M3 11h18" />
+          </svg>
+          <span>Gare</span>
+        </button>
+        <button type="button" className={tab === "club" ? "active" : ""} onClick={() => goTab("club")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span>Società</span>
         </button>
         <button
           type="button"
-          className={view === "table" ? "active" : ""}
-          aria-pressed={view === "table"}
-          onClick={() => switchView("table")}
+          className={tab === "profile" && !viewedAthlete ? "active" : ""}
+          onClick={() => goTab("profile")}
         >
-          TABELLA
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+          <span>Tu</span>
         </button>
-        <button
-          type="button"
-          className={view === "weekend" ? "active" : ""}
-          aria-pressed={view === "weekend"}
-          onClick={() => switchView("weekend")}
-        >
-          WEEKEND
-        </button>
-      </div>
+      </nav>
 
       {filtersOpen && (
         <div className="drawer-backdrop" onClick={() => setFiltersOpen(false)} aria-hidden="true" />
@@ -1019,6 +1404,7 @@ export default function Explorer({ races, today: serverToday }: Props) {
         races={races}
         onClose={() => setSearchOpen(false)}
         onSelect={selectFromSearch}
+        onOpenAthlete={openAthleteFromSearch}
       />
 
       {selectedRace && (

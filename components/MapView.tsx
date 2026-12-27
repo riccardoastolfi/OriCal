@@ -66,9 +66,9 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           getAllChildMarkers: () => Array<{ options?: { fillColor?: string } }>;
         }) => {
           const count = c.getChildCount();
-          const color = c.getAllChildMarkers()[0]?.options?.fillColor ?? "#3cb33c";
+          const color = c.getAllChildMarkers()[0]?.options?.fillColor ?? "#fc4c02";
           const size = count < 10 ? "small" : count < 50 ? "medium" : "large";
-          const px = count < 10 ? 36 : count < 50 ? 42 : 48;
+          const px = count < 10 ? 38 : count < 50 ? 44 : 50;
           return L.divIcon({
             html: `<div style="background:${color}"><span>${count}</span></div>`,
             className: `marker-cluster marker-cluster-${size}`,
@@ -117,8 +117,8 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
       const marker = L.circleMarker([race.lat, race.lng], {
         radius: 8,
         weight: 2.5,
-        color: "#1b0e05",
-        fillColor: isFuture ? "#e52521" : race.hasResults ? "#3cb33c" : "#b08d5b",
+        color: "#ffffff",
+        fillColor: isFuture ? "#fc4c02" : race.hasResults ? "#2f9e44" : "#9a9aa5",
         fillOpacity: 1,
         className: `pin ${cls}`,
         bubblingMouseEvents: false,
@@ -157,7 +157,7 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
       marker.setStyle({
         radius: isSel ? 12 : 8,
         weight: isSel ? 3.5 : 2.5,
-        color: isSel ? "#ffd93b" : "#1b0e05",
+        color: isSel ? "#242428" : "#ffffff",
       });
       if (isSel && marker.bringToFront) marker.bringToFront();
     }

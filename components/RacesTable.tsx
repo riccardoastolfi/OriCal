@@ -73,7 +73,7 @@ export default function RacesTable({
 
         {races.length === 0 ? (
           <div className="empty table-empty">
-            <p>NESSUNA GARA CON QUESTI FILTRI.</p>
+            <p>Nessuna gara con questi filtri.</p>
             {activeFilters > 0 && (
               <button type="button" className="px-btn red" onClick={onResetFilters}>
                 AZZERA FILTRI

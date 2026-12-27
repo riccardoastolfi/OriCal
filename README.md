@@ -1,11 +1,18 @@
 # OriCal
 
-Calendario facile delle gare FISO di orienteering ([fiso.it/gare](https://www.fiso.it/gare)):
-gare passate e future sulla mappa dell'Italia, con filtri e risultati ufficiali. Grafica pixel in stile Super Mario.
+Calendario e profilo facile per l'orienteering ([fiso.it/gare](https://www.fiso.it/gare)):
+gare passate e future sulla mappa dell'Italia, con filtri e risultati ufficiali, più il tuo profilo atleta,
+la tua società e il feed degli atleti che segui. Grafica chiara in stile Strava (arancione, card e barra in basso).
 Installabile come app (PWA).
 
 ## Cosa fa
 
+- Barra in basso con cinque sezioni: **Home**, **Mappa**, **Gare**, **Società** e **Tu**.
+- **Home**: saluto con il tuo profilo, prossima gara salvata, gare del fine settimana e attività degli atleti e società che segui.
+- **Profilo atleta** (tab Tu): scegli il tuo nome tra tutti i risultati FISO. L'app mostra gare, podi, vittorie, stagioni, grafico gare per anno, discipline, obiettivi sbloccati e storico dei risultati. Il profilo resta sul dispositivo.
+- **Società** (tab Società): cerca una società, vedi numero di atleti, risultati, podi, classifica interna e ultimi risultati. Puoi seguire la società e i singoli atleti.
+- **Attività**: feed dei risultati recenti degli atleti e delle società che segui, in Home.
+- **Condivisione**: link al profilo atleta, alla società e a una singola gara o risultato (con testo pronto per chat e social).
 - Si apre sulla mappa dell'Italia con i segnaposto raggruppati: arancioni in programma, verdi passate con risultati, grigi senza risultati.
 - Pulsante **FILTRI** con tutti i filtri del sito FISO:
   - ricerca libera (gara, luogo, provincia)
@@ -15,7 +22,7 @@ Installabile come app (PWA).
   - gare scolastiche (tutte / escludi / solo)
   - in più: stato (tutte / in programma / passate) e "solo gare con risultati"
 - Pulsante **GARE** con l'elenco filtrabile; cliccando una gara la mappa ci vola sopra e si apre la scheda con link a FISO e risultati (scelta categoria, medaglie per i primi 3, ricerca atleta o società).
-- Viste **MAPPA**, **TABELLA** e **WEEKEND** (gare di sabato e domenica più vicini) in basso al centro.
+- Nella tab **Gare**: viste **Elenco** e **Weekend** (gare di sabato e domenica più vicini); nella tab **Mappa**: filtri ed elenco gare.
 - **Salvataggio in calendario** (file `.ics`) dalla tabella, dalla scheda gara e dalle mie gare: evento di tutto il giorno (o su più giorni), luogo, link FISO, promemoria il giorno prima e alla scadenza iscrizioni.
 - **Scadenze iscrizioni**: per le gare future l'app mostra stato, apertura e chiusura delle iscrizioni online prese dalla scheda FISO.
 - **★ MIE GARE**: gare salvate sul dispositivo (☆ in tabella o nella scheda), con la prossima in evidenza, stato iscrizioni, calendario e notifiche per il giorno prima, la scadenza iscrizioni e i cambi di data/luogo.
@@ -29,8 +36,10 @@ Installabile come app (PWA).
 ## Stack
 
 - Next.js 15 (App Router) + React 19 + TypeScript
-- Leaflet + leaflet.markercluster, font pixel locali (Press Start 2P, VT323)
+- Leaflet + leaflet.markercluster
 - Route serverless `/api/results/[id]` che scarica e analizza i risultati testuali FISO
+- Profili, statistiche, società e feed calcolati nel browser da `lib/athlete.ts` sull'indice `public/search/`
+- Tema chiaro arancione in `app/strava.css` (sopra il vecchio stile in `app/globals.css`)
 - Service worker in `public/sw.js`, manifest in `app/manifest.ts`
 
 ## Dati
