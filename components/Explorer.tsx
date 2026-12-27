@@ -33,6 +33,7 @@ import HomeView from "./HomeView";
 import ProfileView from "./ProfileView";
 import ClubsView from "./ClubsView";
 import WelcomeModal from "./WelcomeModal";
+import ProfileSetup from "./ProfileSetup";
 import InfoSheet, { type StartTab } from "./InfoSheet";
 import {
   athleteKey,
@@ -146,6 +147,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   // Local settings, welcome popup and info sheet.
   const [startTabSetting, setStartTabSetting] = useState<StartTab>("home");
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [profileSetupOpen, setProfileSetupOpen] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
 
   // Drawers
@@ -177,6 +179,16 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [canInstall, setCanInstall] = useState(false);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    if (welcomeOpen) return;
+    try {
+      if (!localStorage.getItem("orical-profile-setup-v1")) setProfileSetupOpen(true);
+    } catch {
+      /* ignore */
+    }
+  }, [hydrated, welcomeOpen]);
   const [installHelp, setInstallHelp] = useState(false);
   const installPromptRef = useRef<InstallPromptEvent | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -1042,6 +1054,18 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     [goals, showToast],
   );
 
+  const isNationalRace = (r: Race) =>
+    r.level === "3" || /coppa italia|campionato italiano/i.test(r.name);
+
+  const selectNationalRaces = useCallback(() => {
+    const ids = races
+      .filter((r) => r.date >= today && isNationalRace(r))
+      .map((r) => r.id);
+    const toAdd = ids.filter((id) => !favorites.includes(id));
+    if (toAdd.length > 0) setFavorites((prev) => [...new Set([...prev, ...toAdd])]);
+    showToast(toAdd.length > 0 ? `AGGIUNTE ${toAdd.length} GARE NAZIONALI` : "GARE NAZIONALI GIÀ SALVATE");
+  }, [races, today, favorites, showToast]);
+
   const addActivity = useCallback(
     (a: Activity) => {
       setActivities((prev) => [a, ...prev]);
@@ -1332,6 +1356,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
           onOpenMyRaces={openMyRaces}
           onOpenSearch={openSearch}
           onOpenClubs={() => goTab("club")}
+          onOpenProfileSetup={() => setProfileSetupOpen(true)}
           feed={feed}
           feedLoading={feedLoading}
           following={following}
@@ -1821,6 +1846,24 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
       )}
 
       {toast && <div className="toast">{toast}</div>}
+
+      {profileSetupOpen && (
+        <ProfileSetup
+          open={profileSetupOpen}
+          onClose={() => setProfileSetupOpen(false)}
+          races={races}
+          today={today}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
+          onSelectNational={selectNationalRaces}
+          myAthlete={myAthlete}
+          onClaimAthlete={() => {
+            setProfileSetupOpen(false);
+            goTab("profile");
+          }}
+          onOpenRace={openRaceFromAnywhere}
+        />
+      )}
 
       {welcomeOpen && (
         <WelcomeModal

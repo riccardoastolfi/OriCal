@@ -35,6 +35,7 @@ type Props = {
   onOpenMyRaces: () => void;
   onOpenSearch: () => void;
   onOpenClubs: () => void;
+  onOpenProfileSetup?: () => void;
   feed: FeedItem[] | null;
   feedLoading: boolean;
   following: AthleteIdentity[];
@@ -68,6 +69,7 @@ export default function HomeView({
   onOpenMyRaces,
   onOpenSearch,
   onOpenClubs,
+  onOpenProfileSetup,
   feed,
   feedLoading,
   following,
@@ -183,6 +185,19 @@ export default function HomeView({
             </div>
             <button type="button" className="btn-primary" onClick={onOpenProfile}>
               Crea
+            </button>
+          </div>
+        )}
+
+        {onOpenProfileSetup && (
+          <div className="card cta-card">
+            <div className="cta-icon">🎯</div>
+            <div className="cta-body">
+              <h3>Profilo e obiettivi</h3>
+              <p>Imposta dove abiti, obiettivi e gare consigliate.</p>
+            </div>
+            <button type="button" className="btn-outline" onClick={onOpenProfileSetup}>
+              Apri
             </button>
           </div>
         )}
