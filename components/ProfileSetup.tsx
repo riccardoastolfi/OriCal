@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Race } from "@/lib/types";
-import { DISCIPLINES, ORGANI } from "@/lib/format";
+import { DISCIPLINES, formatDateShort, ORGANI } from "@/lib/format";
 import type { AthleteIdentity } from "@/lib/athlete";
 
 type Scope = "national" | "region" | "nearby" | "all";
@@ -482,7 +482,7 @@ export default function ProfileSetup({
                           <span className="myrace-info">
                             <span className="myrace-name">{r.name}</span>
                             <span className="myrace-meta">
-                              {r.date} · {r.place || r.province} · {r.level ? `Liv. ${r.level}` : ""}
+                              {formatDateShort(r.date)} · {r.place || r.province} · {r.level ? `Liv. ${r.level}` : ""}
                             </span>
                           </span>
                         </button>

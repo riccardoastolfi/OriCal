@@ -233,7 +233,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
                 "segnalo una modifica per questa gara:",
                 "",
                 `Gara: ${race.name}`,
-                `Data: ${race.date}`,
+                `Data: ${formatDateShort(race.date)}`,
                 `Luogo: ${race.place || race.province || "—"}`,
                 `ID: ${race.id}`,
                 `Link: https://orical.vercel.app/?gara=${race.id}`,
