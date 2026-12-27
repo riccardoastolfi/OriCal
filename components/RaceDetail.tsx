@@ -126,7 +126,10 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
   const fisoRaceUrl = `https://www.fiso.it/gara/${race.id}`;
   const fisoResultsUrl = `https://www.fiso.it/${race.relay ? "risultati-ufficiali-staffetta" : "risultati-ufficiali"}/${race.id}`;
   const fisoEntriesUrl = `https://www.fiso.it/iscrizioni/${race.id}`;
-  const liveloxUrl = `https://www.livelox.com/Events?search=${encodeURIComponent(race.name)}`;
+  const liveloxUrl =
+    race.lat != null && race.lng != null
+      ? `https://www.livelox.com/?tab=allEvents&timePeriod=allTime&north=${(race.lat + 0.12).toFixed(3)}&south=${(race.lat - 0.12).toFixed(3)}&west=${(race.lng - 0.2).toFixed(3)}&east=${(race.lng + 0.2).toFixed(3)}&sorting=relevance&map=true`
+      : `https://www.livelox.com/?tab=allEvents&country=ITA&q=${encodeURIComponent(race.name)}&timePeriod=allTime&sorting=relevance&map=true`;
 
   return (
     <section className="detail" aria-label={`Dettagli gara ${race.name}`}>
