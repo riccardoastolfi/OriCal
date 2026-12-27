@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./strava.css";
+import "./feed.css";
 
 export const metadata: Metadata = {
   title: "OriCal — Le gare di orienteering in Italia",

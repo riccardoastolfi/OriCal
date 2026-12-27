@@ -26,11 +26,23 @@ jobs:
       - name: Update athlete and club results index
         run: python3 scripts/build_search_index.py --workers 4
 
+      - name: Build season rankings
+        run: python3 scripts/build_rankings.py
+
+      - name: Write feed update time
+        run: |
+          python3 - <<'PY'
+          import datetime, json
+          now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+          with open("data/meta.json", "w", encoding="utf-8") as f:
+              json.dump({"updatedAt": now, "source": "FISO"}, f, separators=(",", ":"))
+          PY
+
       - name: Commit updated data
         run: |
           git config user.name "OriCal Bot"
           git config user.email "orical-bot@users.noreply.github.com"
-          git add data/races.json public/search
+          git add data/races.json data/meta.json public/search public/rankings
           if git diff --cached --quiet; then
             echo "Nessuna modifica ai dati"
           else

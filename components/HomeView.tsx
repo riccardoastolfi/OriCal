@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Race } from "@/lib/types";
-import { dateParts, entriesInfo, formatDateShort, relativeLabel } from "@/lib/format";
+import { dateParts, daysFromToday, entriesInfo, formatDateShort, formatFeedUpdate, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
 import { initials, isPodium, posLabel, type AthleteIdentity, type FeedItem } from "@/lib/athlete";
 
@@ -29,6 +29,10 @@ type Props = {
   followingClubs: string[];
   canInstall: boolean;
   onInstall: () => void;
+  updatedAt?: string | null;
+  goalRaces: Race[];
+  approachRaces: Race[];
+  onOpenGoal: (id: string) => void;
 };
 
 export default function HomeView({
@@ -54,6 +58,10 @@ export default function HomeView({
   followingClubs,
   canInstall,
   onInstall,
+  updatedAt,
+  goalRaces,
+  approachRaces,
+  onOpenGoal,
 }: Props) {
   const [savedId, setSavedId] = useState<string | null>(null);
   const savedTimer = useRef<number | null>(null);
@@ -79,9 +87,17 @@ export default function HomeView({
   const weekendPreview = weekendRaces.slice(0, 3);
   const followingCount = following.length + followingClubs.length;
 
+  const goal = goalRaces[0] ?? null;
+  const goalDays = goal ? daysFromToday(goal.date, today) : null;
+
   return (
     <div className="page-scroll">
       <div className="page-inner home-page">
+        <p className="feed-update">
+          <span className="feed-dot" />
+          Ultimo aggiornamento dal feed FISO: <b>{formatFeedUpdate(updatedAt) || "—"}</b>
+        </p>
+
         {myAthlete ? (
           <button type="button" className="home-hello" onClick={onOpenProfile}>
             <span className="avatar">{initials(myAthlete.name)}</span>
@@ -115,6 +131,71 @@ export default function HomeView({
               Installa
             </button>
           </div>
+        )}
+
+        {/* Goal race + preparation races */}
+        {goal && (
+          <section className="card goal-card">
+            <div className="card-head">
+              <h3>◎ Gara obiettivo</h3>
+              {goalDays != null && (
+                <span className="goal-count">
+                  {goalDays === 0 ? "Oggi" : goalDays === 1 ? "Domani" : `Tra ${goalDays} giorni`}
+                </span>
+              )}
+            </div>
+            {(() => {
+              const dp = dateParts(goal.date);
+              const ent = entriesInfo(goal, today);
+              return (
+                <div className="next-body">
+                  <button type="button" className="next-main" onClick={() => onOpenGoal(goal.id)}>
+                    <span className="date-badge future big">
+                      <span className="day">{dp.day}</span>
+                      <span className="month">{dp.month}</span>
+                      <span className="year">{dp.year}</span>
+                    </span>
+                    <span className="next-info">
+                      <span className="next-name">{goal.name}</span>
+                      <span className="next-meta">
+                        {goal.place || goal.province || "—"} · {relativeLabel(goal.date, today)}
+                      </span>
+                      {ent && <span className={`next-entries tone-${ent.tone}`}>{ent.text}</span>}
+                    </span>
+                  </button>
+                  {approachRaces.length > 0 && (
+                    <div className="approach">
+                      <span className="approach-title">Gare di avvicinamento</span>
+                      {approachRaces.map((r) => (
+                        <button
+                          type="button"
+                          key={r.id}
+                          className="approach-row"
+                          onClick={() => onOpenGoal(r.id)}
+                        >
+                          <span className="approach-date">{formatDateShort(r.date).replace(/ \d{4}$/, "")}</span>
+                          <span className="approach-name">{r.name}</span>
+                          <span className="wp-go">›</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="next-actions">
+                    <button type="button" className="btn-primary" onClick={() => onOpenGoal(goal.id)}>
+                      Dettagli
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn-outline${savedId === goal.id ? " saved" : ""}`}
+                      onClick={() => saveToCalendar(goal)}
+                    >
+                      {savedId === goal.id ? "✓ Salvata" : "＋ Calendario"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
         )}
 
         {/* Next saved race */}
@@ -177,7 +258,7 @@ export default function HomeView({
               <p>
                 {favoriteCount > 0
                   ? "Nessuna gara salvata in programma. Apri le tue gare passate o scopri le prossime gare."
-                  : "Salva una gara con ☆: la ritrovi qui con la scadenza iscrizioni."}
+                  : "Salva una gara con ☆: la ritrovi qui con la scadenza iscrizioni. Dalla scheda gara puoi anche impostarla come obiettivo (◎)."}
               </p>
               <div className="next-actions">
                 <button type="button" className="btn-primary" onClick={onOpenRaces}>

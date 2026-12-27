@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Map as LeafletMap, CircleMarker } from "leaflet";
+import type { Map as LeafletMap, CircleMarker, Polyline } from "leaflet";
 
 type ClusterGroup = {
   clearLayers: () => void;
@@ -17,17 +17,21 @@ type Props = {
   today: string;
   fitKey: string;
   hidden?: boolean;
+  track?: [number, number][] | null;
+  trackLabel?: string | null;
+  onClearTrack?: () => void;
 };
 
 const ITALY_CENTER: [number, number] = [42.4, 12.5];
 
-export default function MapView({ races, selectedId, onSelect, focusNonce, today, fitKey, hidden }: Props) {
+export default function MapView({ races, selectedId, onSelect, focusNonce, today, fitKey, hidden, track, trackLabel, onClearTrack }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lastFitKeyRef = useRef<string | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
   const clusterRef = useRef<ClusterGroup | null>(null);
   const markersRef = useRef<Map<string, CircleMarker>>(new Map());
   const leafletRef = useRef<typeof import("leaflet") | null>(null);
+  const trackLayerRef = useRef<Polyline | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const [ready, setReady] = useState(false);
@@ -150,6 +154,22 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [races, ready, today, fitKey]);
 
+  // Draw the imported GPX track (if any) and fit it.
+  useEffect(() => {
+    if (!ready || !mapRef.current || !leafletRef.current) return;
+    const L = leafletRef.current;
+    const map = mapRef.current;
+    if (trackLayerRef.current) {
+      map.removeLayer(trackLayerRef.current as unknown as import("leaflet").Layer);
+      trackLayerRef.current = null;
+    }
+    if (!track || track.length < 2) return;
+    const line = L.polyline(track, { color: "#fc4c02", weight: 4, opacity: 0.92, lineJoin: "round" });
+    line.addTo(map);
+    trackLayerRef.current = line;
+    map.fitBounds(L.latLngBounds(track), { padding: [36, 36], maxZoom: 15 });
+  }, [track, ready]);
+
   // Highlight selected marker.
   useEffect(() => {
     for (const [id, marker] of markersRef.current) {
@@ -189,6 +209,17 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
   return (
     <div className={`map-wrap${hidden ? " hidden" : ""}`} aria-hidden={hidden || undefined}>
       <div ref={containerRef} className="map-canvas" />
+      {track && track.length > 1 && (
+        <div className="track-banner">
+          <span className="track-dot" />
+          <span className="track-label">{trackLabel || "Traccia GPS"}</span>
+          {onClearTrack && (
+            <button type="button" className="track-close" onClick={onClearTrack} aria-label="Chiudi traccia">
+              ✕
+            </button>
+          )}
+        </div>
+      )}
       <button type="button" className="map-reset" onClick={resetView} title="Inquadra le gare filtrate">
         Inquadra Italia
       </button>

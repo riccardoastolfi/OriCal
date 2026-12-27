@@ -1,5 +1,5 @@
 /* OriCal service worker: offline shell, tiles and results cache. */
-const CACHE = "orical-shell-v7";
+const CACHE = "orical-shell-v8";
 const TILE_CACHE = "orical-tiles-v1";
 const API_CACHE = "orical-api-v1";
 const MAX_TILES = 900;
@@ -117,8 +117,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Search shards: network first, cached copy when offline.
-  if (url.pathname.startsWith("/search/")) {
+  // Search shards and rankings: network first, cached copy when offline.
+  if (url.pathname.startsWith("/search/") || url.pathname.startsWith("/rankings/")) {
     event.respondWith(
       fetch(req)
         .then((res) => {

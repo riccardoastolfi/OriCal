@@ -19,6 +19,8 @@ type Props = {
   onClose: () => void;
   favorite: boolean;
   onToggleFavorite: () => void;
+  goal?: boolean;
+  onToggleGoal?: () => void;
 };
 
 type Row = {
@@ -30,7 +32,7 @@ type Row = {
   club: string;
 };
 
-export default function RaceDetail({ race, today, onClose, favorite, onToggleFavorite }: Props) {
+export default function RaceDetail({ race, today, onClose, favorite, onToggleFavorite, goal, onToggleGoal }: Props) {
   const [data, setData] = useState<RaceResults | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -123,6 +125,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
   const fisoRaceUrl = `https://www.fiso.it/gara/${race.id}`;
   const fisoResultsUrl = `https://www.fiso.it/${race.relay ? "risultati-ufficiali-staffetta" : "risultati-ufficiali"}/${race.id}`;
   const fisoEntriesUrl = `https://www.fiso.it/iscrizioni/${race.id}`;
+  const liveloxUrl = `https://www.livelox.com/Events?search=${encodeURIComponent(race.name)}`;
 
   return (
     <section className="detail" aria-label={`Dettagli gara ${race.name}`}>
@@ -144,6 +147,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
             {race.level && <span className="tag tag-level">{raceLevelLabel(race)}</span>}
             {race.school && <span className="tag tag-level">Scuole</span>}
             {race.relay && <span className="tag tag-level">Staffetta</span>}
+            {goal && <span className="tag tag-orange">◎ Gara obiettivo</span>}
             {multiDay && race.endDate && (
               <span className="tag tag-level">Fino al {formatDateShort(race.endDate)}</span>
             )}
@@ -176,6 +180,16 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
           >
             {favorite ? "★ Nelle mie gare" : "☆ Salva nelle mie gare"}
           </button>
+          {onToggleGoal && (
+            <button
+              type="button"
+              className={`cal-link goal-link${goal ? " saved" : ""}`}
+              onClick={onToggleGoal}
+              title={goal ? "Togli dagli obiettivi" : "Imposta come gara obiettivo"}
+            >
+              {goal ? "✓ Gara obiettivo" : "◎ Gara obiettivo"}
+            </button>
+          )}
           <button
             type="button"
             className={`cal-link${saved ? " saved" : ""}`}
@@ -191,9 +205,14 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
             Scheda FISO ↗
           </a>
           {race.hasResults && (
-            <a href={fisoResultsUrl} target="_blank" rel="noopener noreferrer">
-              Risultati su FISO ↗
-            </a>
+            <>
+              <a href={fisoResultsUrl} target="_blank" rel="noopener noreferrer">
+                Risultati su FISO ↗
+              </a>
+              <a href={liveloxUrl} target="_blank" rel="noopener noreferrer" title="Cerca questa gara su Livelox">
+                Percorso su Livelox ↗
+              </a>
+            </>
           )}
           {!past && (
             <a href={fisoEntriesUrl} target="_blank" rel="noopener noreferrer">

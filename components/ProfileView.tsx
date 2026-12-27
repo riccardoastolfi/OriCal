@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Race } from "@/lib/types";
 import { dateParts, entriesInfo, formatDateShort, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
+import { formatDistance, formatDuration, formatPace, parseGpx, type Activity } from "@/lib/gpx";
 import {
   athleteKey,
   computeAchievements,
@@ -43,6 +44,14 @@ type Props = {
   canCancelPicker?: boolean;
   onCancelPicker?: () => void;
   onOpenSearch: () => void;
+  goals: string[];
+  activities: Activity[];
+  onAddActivity: (a: Activity) => void;
+  onDeleteActivity: (id: string) => void;
+  onLinkActivity: (id: string, raceId: string) => void;
+  onShowTrack: (id: string) => void;
+  onExportData: () => void;
+  onImportData: (raw: unknown) => boolean;
 };
 
 const RESULTS_PAGE = 25;
@@ -69,6 +78,14 @@ export default function ProfileView({
   canCancelPicker,
   onCancelPicker,
   onOpenSearch,
+  goals,
+  activities,
+  onAddActivity,
+  onDeleteActivity,
+  onLinkActivity,
+  onShowTrack,
+  onExportData,
+  onImportData,
 }: Props) {
   // ----- Profile data -----
   const [results, setResults] = useState<AthleteResult[] | null>(null);
@@ -76,6 +93,10 @@ export default function ProfileView({
   const [shown, setShown] = useState(RESULTS_PAGE);
   const [savedId, setSavedId] = useState<string | null>(null);
   const savedTimer = useRef<number | null>(null);
+  const [gpxMsg, setGpxMsg] = useState<string | null>(null);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const gpxInputRef = useRef<HTMLInputElement | null>(null);
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
 
   const targetKey = athlete ? athleteKey(athlete.name, athlete.club) : "";
 
@@ -176,6 +197,38 @@ export default function ProfileView({
     list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
     return list;
   }, [isMe, races, favorites, today]);
+
+  // Saved races available when linking an imported GPX activity.
+  const linkedChoices = useMemo(() => {
+    const list = races.filter((r) => favorites.includes(r.id));
+    list.sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, "it"));
+    return list;
+  }, [races, favorites]);
+
+  const onGpxFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setGpxMsg(null);
+    try {
+      const text = await file.text();
+      const activity = parseGpx(text, file.name);
+      onAddActivity(activity);
+    } catch {
+      setGpxMsg("File GPX non valido o senza punti di traccia.");
+    }
+    if (gpxInputRef.current) gpxInputRef.current.value = "";
+  };
+
+  const onBackupFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    setBackupMsg(null);
+    try {
+      const data = JSON.parse(await file.text()) as unknown;
+      if (!onImportData(data)) setBackupMsg("File di backup non riconosciuto.");
+    } catch {
+      setBackupMsg("File di backup non valido.");
+    }
+    if (backupInputRef.current) backupInputRef.current.value = "";
+  };
 
   const saveToCalendar = (race: Race) => {
     downloadRaceIcs(race);
@@ -475,6 +528,7 @@ export default function ProfileView({
                               <span className="month">{dp.month}</span>
                             </span>
                             <span className="myrace-info">
+                              {goals.includes(race.id) && <span className="goal-tag">◎ Gara obiettivo</span>}
                               <span className="myrace-name">{race.name}</span>
                               <span className="myrace-meta">
                                 {race.place || race.region} · {relativeLabel(race.date, today)}
@@ -490,6 +544,85 @@ export default function ProfileView({
                           >
                             {savedId === race.id ? "✓" : "＋ Cal"}
                           </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {isMe && (
+              <section className="card">
+                <div className="card-head">
+                  <h3>Attività GPS</h3>
+                  <label className="link-btn file-btn">
+                    ＋ Importa GPX
+                    <input
+                      ref={gpxInputRef}
+                      type="file"
+                      accept=".gpx,application/gpx+xml,application/xml,text/xml"
+                      onChange={(e) => void onGpxFile(e.target.files?.[0])}
+                    />
+                  </label>
+                </div>
+                <p className="hint">
+                  Importa la traccia GPX esportata da orologio o telefono (Garmin, Suunto, Coros, Apple Watch)
+                  e collegala a una gara salvata. La traccia si apre sulla mappa.
+                </p>
+                {gpxMsg && <p className="results-empty">{gpxMsg}</p>}
+                {activities.length === 0 ? (
+                  <p className="hint">Nessuna attività importata. La traccia resta su questo dispositivo.</p>
+                ) : (
+                  <div className="activity-list">
+                    {activities.map((a) => {
+                      const linked = a.raceId ? raceById.get(a.raceId) : null;
+                      return (
+                        <div className="activity-row" key={a.id}>
+                          <div className="activity-main">
+                            <span className="activity-name">{a.name}</span>
+                            <span className="activity-meta">
+                              {a.date ? `${formatDateShort(a.date)} · ` : ""}
+                              {formatDistance(a.distanceKm)} · {formatDuration(a.durationSec)}
+                              {a.paceSecPerKm ? ` · ${formatPace(a.paceSecPerKm)}` : ""}
+                              {a.ascentM != null ? ` · +${a.ascentM} m` : ""}
+                            </span>
+                            <label className="activity-link">
+                              <span>Gara collegata</span>
+                              <select
+                                value={a.raceId ?? ""}
+                                onChange={(e) => onLinkActivity(a.id, e.target.value)}
+                                aria-label={`Collega ${a.name} a una gara`}
+                              >
+                                <option value="">Nessuna gara</option>
+                                {linkedChoices.map((r) => (
+                                  <option key={r.id} value={r.id}>
+                                    {formatDateShort(r.date)} · {r.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            {linked && <span className="activity-linked">→ {linked.name}</span>}
+                          </div>
+                          <div className="activity-actions">
+                            <button
+                              type="button"
+                              className="btn-outline small"
+                              onClick={() => onShowTrack(a.id)}
+                              disabled={a.points.length < 2}
+                            >
+                              Mappa
+                            </button>
+                            <button
+                              type="button"
+                              className="res-share"
+                              onClick={() => onDeleteActivity(a.id)}
+                              aria-label={`Elimina ${a.name}`}
+                              title="Elimina attività"
+                            >
+                              ✕
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
@@ -555,7 +688,23 @@ export default function ProfileView({
             {isMe && (
               <section className="card settings-card">
                 <h3>Altro</h3>
+                <p className="hint">
+                  I tuoi dati (profilo, gare salvate, società seguite, obiettivi e tracce GPX) restano su questo
+                  dispositivo. Esportali per spostarli su un altro telefono o fare un backup.
+                </p>
                 <div className="settings-links">
+                  <button type="button" className="btn-outline" onClick={onExportData}>
+                    ⤓ Esporta dati
+                  </button>
+                  <label className="btn-outline file-btn">
+                    ⤒ Importa dati
+                    <input
+                      ref={backupInputRef}
+                      type="file"
+                      accept="application/json,.json"
+                      onChange={(e) => void onBackupFile(e.target.files?.[0])}
+                    />
+                  </label>
                   <button type="button" className="btn-outline" onClick={onOpenMyRaces}>
                     ★ Mie gare
                   </button>
@@ -571,6 +720,7 @@ export default function ProfileView({
                     ▶ Gioca Control-31
                   </a>
                 </div>
+                {backupMsg && <p className="results-empty">{backupMsg}</p>}
                 {athlete.club && (
                   <p className="hint">
                     Segui anche la tua società:{" "}

@@ -8,12 +8,14 @@ import {
   getClubGroups,
   initials,
   isPodium,
+  loadRankings,
   norm,
   posLabel,
   sameAthlete,
   type AthleteIdentity,
   type AthleteResult,
   type ClubGroup,
+  type Rankings,
 } from "@/lib/athlete";
 
 type Props = {
@@ -57,6 +59,38 @@ export default function ClubsView({
   const [selectedClub, setSelectedClub] = useState("");
   const [searchedFor, setSearchedFor] = useState("");
   const [shown, setShown] = useState(20);
+
+  // Season rankings from public/rankings/rankings.json.gz
+  const [mode, setMode] = useState<"search" | "rank">("search");
+  const [rankings, setRankings] = useState<Rankings | null>(null);
+  const [rankLoaded, setRankLoaded] = useState(false);
+  const [rankYear, setRankYear] = useState("");
+  const [rankKind, setRankKind] = useState<"clubs" | "athletes">("clubs");
+
+  useEffect(() => {
+    if (mode !== "rank" || rankLoaded) return;
+    let alive = true;
+    loadRankings().then((data) => {
+      if (!alive) return;
+      setRankings(data);
+      setRankLoaded(true);
+      if (data) {
+        const years = Object.keys(data.years).sort((a, b) => b.localeCompare(a));
+        setRankYear((cur) => cur || years[0] || "");
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mode, rankLoaded]);
+
+  const rankYears = useMemo(
+    () => (rankings ? Object.keys(rankings.years).sort((a, b) => b.localeCompare(a)) : []),
+    [rankings],
+  );
+  const yearData = rankings && rankYear ? rankings.years[rankYear] : null;
+  const rankClubs = yearData?.clubs ?? [];
+  const rankAthletes = yearData?.athletes ?? [];
 
   const nq = norm(query.trim());
 
@@ -180,9 +214,129 @@ export default function ClubsView({
       <div className="page-inner club-page">
         <div className="page-head">
           <h2>Società</h2>
-          <p>Trova la tua società: atleti, podi e ultimi risultati.</p>
+          <p>Trova la tua società o guarda le classifiche della stagione.</p>
         </div>
 
+        <div className="segmented mode-switch" role="group" aria-label="Società o classifiche">
+          <button
+            type="button"
+            className={mode === "search" ? "active" : ""}
+            aria-pressed={mode === "search"}
+            onClick={() => setMode("search")}
+          >
+            Cerca società
+          </button>
+          <button
+            type="button"
+            className={mode === "rank" ? "active" : ""}
+            aria-pressed={mode === "rank"}
+            onClick={() => setMode("rank")}
+          >
+            Classifiche
+          </button>
+        </div>
+
+        {mode === "rank" && (
+          <div className="card rank-card">
+            <div className="card-head">
+              <h3>Classifica {rankYear}</h3>
+              <select
+                className="rank-year"
+                value={rankYear}
+                onChange={(e) => setRankYear(e.target.value)}
+                aria-label="Anno della classifica"
+              >
+                {rankYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="segmented slim rank-kind" role="group" aria-label="Tipo di classifica">
+              <button
+                type="button"
+                className={rankKind === "clubs" ? "active" : ""}
+                onClick={() => setRankKind("clubs")}
+              >
+                Società
+              </button>
+              <button
+                type="button"
+                className={rankKind === "athletes" ? "active" : ""}
+                onClick={() => setRankKind("athletes")}
+              >
+                Atleti
+              </button>
+            </div>
+            {!rankLoaded && (
+              <div className="results-loading">
+                <span className="spinner" /> Carico le classifiche…
+              </div>
+            )}
+            {rankLoaded && !rankings && (
+              <p className="results-empty">Classifiche non disponibili. Riprova più tardi.</p>
+            )}
+            {rankings && rankKind === "clubs" && (
+              <div className="rank-list">
+                {rankClubs.map((c, i) => (
+                  <button
+                    type="button"
+                    className="rank-row"
+                    key={c.club}
+                    onClick={() => {
+                      setMode("search");
+                      onQueryChange(c.club);
+                    }}
+                  >
+                    <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
+                    <span className="rank-info">
+                      <span className="rank-name">{c.club}</span>
+                      <span className="rank-sub">
+                        {c.athletes} atleti · {c.results} risultati
+                      </span>
+                    </span>
+                    <span className="rank-points">
+                      <b>{c.podiums}</b>
+                      <small>podi</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {rankings && rankKind === "athletes" && (
+              <div className="rank-list">
+                {rankAthletes.map((a, i) => (
+                  <button
+                    type="button"
+                    className="rank-row"
+                    key={`${a.name}-${a.club}-${i}`}
+                    onClick={() => onOpenAthlete({ name: a.name, club: a.club })}
+                  >
+                    <span className={`rank-num${i < 3 ? " top" : ""}`}>{i + 1}</span>
+                    <span className="rank-info">
+                      <span className="rank-name">{a.name}</span>
+                      <span className="rank-sub">
+                        {a.club} · {a.results} gare · {a.wins} vittorie
+                      </span>
+                    </span>
+                    <span className="rank-points">
+                      <b>{a.podiums}</b>
+                      <small>podi</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="hint">
+              Classifica per podi nella stagione, poi vittorie e risultati. Dati FISO
+              {rankings?.built ? ` · aggiornata ${formatDateShort(rankings.built)}` : ""}.
+            </p>
+          </div>
+        )}
+
+        {mode === "search" && (
+          <>
         <div className="card search-card">
           <label className="field">
             <span>Nome società</span>
@@ -370,6 +524,8 @@ export default function ClubsView({
                 })}
               </div>
             </section>
+          </>
+        )}
           </>
         )}
       </div>

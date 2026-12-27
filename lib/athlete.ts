@@ -340,6 +340,31 @@ export function computeAchievements(results: AthleteResult[], raceById: Map<stri
   ];
 }
 
+export type ClubRank = { club: string; results: number; podiums: number; wins: number; athletes: number };
+export type AthleteRank = { name: string; club: string; results: number; podiums: number; wins: number };
+export type RankingYear = { clubs: ClubRank[]; athletes: AthleteRank[] };
+export type Rankings = { built: string; years: Record<string, RankingYear> };
+
+let rankingsPromise: Promise<Rankings | null> | null = null;
+
+/** Season rankings precomputed by scripts/build_rankings.py. */
+export function loadRankings(): Promise<Rankings | null> {
+  if (rankingsPromise) return rankingsPromise;
+  rankingsPromise = (async () => {
+    try {
+      const res = await fetch("/rankings/rankings.json.gz");
+      if (!res.ok) return null;
+      const data = await decodeGzJson(res);
+      if (!data || typeof data !== "object") return null;
+      return data as Rankings;
+    } catch {
+      rankingsPromise = null;
+      return null;
+    }
+  })();
+  return rankingsPromise;
+}
+
 export function initials(name: string) {
   const parts = name.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return "?";

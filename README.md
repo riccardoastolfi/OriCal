@@ -10,9 +10,14 @@ Installabile come app (PWA).
 - Barra in basso con cinque sezioni: **Home**, **Mappa**, **Gare**, **Società** e **Tu**.
 - **Home**: saluto con il tuo profilo, prossima gara salvata, gare del fine settimana e attività degli atleti e società che segui.
 - **Profilo atleta** (tab Tu): scegli il tuo nome tra tutti i risultati FISO. L'app mostra gare, podi, vittorie, stagioni, grafico gare per anno, discipline, obiettivi sbloccati e storico dei risultati. Il profilo resta sul dispositivo.
-- **Società** (tab Società): cerca una società, vedi numero di atleti, risultati, podi, classifica interna e ultimi risultati. Puoi seguire la società e i singoli atleti.
-- **Attività**: feed dei risultati recenti degli atleti e delle società che segui, in Home.
+- **Società** (tab Società): cerca una società, vedi numero di atleti, risultati, podi, classifica interna e ultimi risultati. Puoi seguire la società e i singoli atleti. C'è anche la **classifica stagionale** di società e atleti (podi, vittorie, risultati), aggiornata ogni notte.
+- **Attività**: feed dei risultati recenti degli atleti e delle società che segui, in Home. L'app avvisa quando compare un nuovo risultato.
+- **Gara obiettivo** (◎ nella scheda gara): in Home mostra countdown, iscrizioni e gare di avvicinamento della stessa disciplina nei 60 giorni prima.
+- **Attività GPS**: nel profilo puoi importare file GPX (orologio o telefono), vedere distanza, tempo, passo e dislivello, collegarli a una gara salvata e vedere la traccia sulla mappa.
+- **Backup e trasferimento**: nel profilo esporti e importi i tuoi dati (profilo, gare salvate, società seguite, obiettivi, tracce GPX) come file JSON.
+- **Aggiornamento feed FISO**: la data e l'ora dell'ultimo aggiornamento sono in alto nella barra del titolo e in cima alla Home.
 - **Condivisione**: link al profilo atleta, alla società e a una singola gara o risultato (con testo pronto per chat e social).
+- **Percorso su Livelox**: dalla scheda gara con risultati, link alla ricerca Livelox per le scelte di rotta.
 - Si apre sulla mappa dell'Italia con i segnaposto raggruppati: arancioni in programma, verdi passate con risultati, grigi senza risultati.
 - Pulsante **FILTRI** con tutti i filtri del sito FISO:
   - ricerca libera (gara, luogo, provincia)
@@ -54,6 +59,10 @@ npm run scrape
 Lo script `scripts/scrape.py` legge il calendario un anno alla volta con i filtri di FISO (incluse le gare
 scolastiche), geocodifica i luoghi con il dump GeoNames dell'Italia e l'elenco dei comuni italiani.
 Le gare di cui non si riconosce il luogo esatto sono messe sul capoluogo di provincia e segnate come indicative.
+
+`data/meta.json` contiene l'ora dell'ultimo aggiornamento del feed FISO (`updatedAt`), scritta dal workflow notturno.
+Le classifiche stagionali (società e atleti) sono in `public/rankings/rankings.json.gz`, generate da
+`scripts/build_rankings.py` a partire dall'indice risultati.
 
 Per ogni gara futura `scripts/scrape.py` legge anche la scheda FISO (`/gara/{id}`) per ricavare stato, apertura e chiusura
 delle iscrizioni online, e segna come multi-giorno le gare con lo stesso nome in giorni consecutivi.

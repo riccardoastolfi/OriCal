@@ -10,6 +10,7 @@ import {
   ORGANI,
   dateParts,
   daysFromToday,
+  formatFeedUpdate,
   normalizeText,
   raceLevelLabel,
   relativeLabel,
@@ -39,6 +40,7 @@ import {
   type AthleteIdentity,
   type FeedItem,
 } from "@/lib/athlete";
+import type { Activity } from "@/lib/gpx";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -52,6 +54,7 @@ const MapView = dynamic(() => import("./MapView"), {
 type Props = {
   races: Race[];
   today: string;
+  updatedAt?: string | null;
 };
 
 type When = "all" | "future" | "past";
@@ -76,6 +79,13 @@ const NOTIFIED_KEY = "orical-notified-v1";
 const ATHLETE_KEY = "orical-athlete-v1";
 const FOLLOW_KEY = "orical-following-v1";
 const FOLLOW_CLUBS_KEY = "orical-following-clubs-v1";
+const GOALS_KEY = "orical-goals-v1";
+const ACTIVITIES_KEY = "orical-activities-v1";
+const FEED_SEEN_KEY = "orical-feed-seen-v1";
+
+function maxDate(a: string, b: string) {
+  return a >= b ? a : b;
+}
 
 function localToday() {
   const d = new Date();
@@ -106,7 +116,7 @@ async function copyText(text: string) {
   }
 }
 
-export default function Explorer({ races, today: serverToday }: Props) {
+export default function Explorer({ races, today: serverToday, updatedAt }: Props) {
   const [today, setToday] = useState(serverToday);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
@@ -123,6 +133,11 @@ export default function Explorer({ races, today: serverToday }: Props) {
   const [clubQuery, setClubQuery] = useState("");
   const [feed, setFeed] = useState<FeedItem[] | null>(null);
   const [feedLoading, setFeedLoading] = useState(false);
+
+  // Goal races, imported GPX activities and the track shown on the map.
+  const [goals, setGoals] = useState<string[]>([]);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
 
   // Drawers
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -260,6 +275,30 @@ export default function Explorer({ races, today: serverToday }: Props) {
     } catch {
       /* ignore storage errors */
     }
+    try {
+      const raw = localStorage.getItem(GOALS_KEY);
+      const list = raw ? (JSON.parse(raw) as unknown) : [];
+      if (Array.isArray(list)) setGoals(list.filter((x): x is string => typeof x === "string"));
+    } catch {
+      /* ignore storage errors */
+    }
+    try {
+      const raw = localStorage.getItem(ACTIVITIES_KEY);
+      const list = raw ? (JSON.parse(raw) as unknown) : [];
+      if (Array.isArray(list)) {
+        setActivities(
+          list.filter(
+            (a): a is Activity =>
+              Boolean(a) &&
+              typeof a === "object" &&
+              typeof (a as Activity).id === "string" &&
+              Array.isArray((a as Activity).points),
+          ),
+        );
+      }
+    } catch {
+      /* ignore storage errors */
+    }
     setNotifyPerm(getNotifyPermission());
     setHydrated(true);
   }, []);
@@ -332,6 +371,24 @@ export default function Explorer({ races, today: serverToday }: Props) {
       /* ignore */
     }
   }, [hydrated, followingClubs]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(GOALS_KEY, JSON.stringify(goals));
+    } catch {
+      /* ignore */
+    }
+  }, [hydrated, goals]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(ACTIVITIES_KEY, JSON.stringify(activities));
+    } catch {
+      /* storage may be full with very large tracks */
+    }
+  }, [hydrated, activities]);
 
   // Register the service worker (installable app + offline shell).
   useEffect(() => {
@@ -526,6 +583,46 @@ export default function Explorer({ races, today: serverToday }: Props) {
     }
   }, [hydrated, favorites, races, today, notifyPerm]);
 
+  // Notify when the followed athletes/clubs feed has a new top result (app open or refreshed).
+  useEffect(() => {
+    if (!hydrated || feedLoading || !feed || feed.length === 0) return;
+    if (following.length === 0 && followingClubs.length === 0) return;
+    const top = feed[0];
+    const signature = `${top.raceId}|${top.name}|${top.cls}|${top.pos}|${top.time}`;
+    let prev = "";
+    try {
+      prev = localStorage.getItem(FEED_SEEN_KEY) || "";
+    } catch {
+      prev = "";
+    }
+    if (prev && prev !== signature) {
+      const key = `feed-${signature}`;
+      let notified: Record<string, string> = {};
+      try {
+        notified = JSON.parse(localStorage.getItem(NOTIFIED_KEY) || "{}") as Record<string, string>;
+      } catch {
+        notified = {};
+      }
+      if (!notified[key]) {
+        notified[key] = today;
+        try {
+          localStorage.setItem(NOTIFIED_KEY, JSON.stringify(notified));
+        } catch {
+          /* ignore */
+        }
+        if (notifyPerm === "granted") {
+          showAppNotification("Nuovi risultati nel feed", `${top.name} · ${top.race.name}`, key);
+        }
+        showToast(`NUOVI RISULTATI: ${top.name}`);
+      }
+    }
+    try {
+      if (prev !== signature) localStorage.setItem(FEED_SEEN_KEY, signature);
+    } catch {
+      /* ignore */
+    }
+  }, [hydrated, feed, feedLoading, following.length, followingClubs.length, notifyPerm, today]);
+
   // Cache map tiles around saved future races for offline use.
   useEffect(() => {
     if (!hydrated || favorites.length === 0) return;
@@ -615,6 +712,32 @@ export default function Explorer({ races, today: serverToday }: Props) {
     for (const r of races) map.set(r.id, r);
     return map;
   }, [races]);
+
+  const goalRaces = useMemo(() => {
+    const list = goals
+      .map((id) => raceById.get(id))
+      .filter((r): r is Race => Boolean(r) && r!.date >= today);
+    list.sort((a, b) => a.date.localeCompare(b.date));
+    return list;
+  }, [goals, raceById, today]);
+
+  // Races of the same discipline in the 60 days before the next goal race.
+  const approachRaces = useMemo(() => {
+    const goal = goalRaces[0];
+    if (!goal) return [];
+    const goalDate = Date.parse(goal.date + "T00:00:00Z");
+    const from = new Date(goalDate - 60 * 86400000).toISOString().slice(0, 10);
+    return races
+      .filter(
+        (r) =>
+          r.id !== goal.id &&
+          r.date >= maxDate(today, from) &&
+          r.date < goal.date &&
+          r.disciplines.some((d) => goal.disciplines.includes(d)),
+      )
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(-4);
+  }, [goalRaces, races, today]);
 
   // Resolve which profile is on screen: my profile, or another athlete opened from a club/search.
   const viewingAthlete = pickingIdentity ? null : viewedAthlete ?? myAthlete;
@@ -816,6 +939,128 @@ export default function Explorer({ races, today: serverToday }: Props) {
     [followingClubs, showToast],
   );
 
+  const toggleGoal = useCallback(
+    (id: string) => {
+      const has = goals.includes(id);
+      setGoals(has ? goals.filter((x) => x !== id) : [...goals, id]);
+      showToast(has ? "RIMOSSA DAGLI OBIETTIVI" : "◎ GARA OBIETTIVO IMPOSTATA");
+    },
+    [goals, showToast],
+  );
+
+  const addActivity = useCallback(
+    (a: Activity) => {
+      setActivities((prev) => [a, ...prev]);
+      showToast(`GPX IMPORTATO: ${a.name}`);
+    },
+    [showToast],
+  );
+
+  const deleteActivity = useCallback(
+    (id: string) => {
+      setActivities((prev) => prev.filter((a) => a.id !== id));
+      setActiveTrackId((cur) => (cur === id ? null : cur));
+      showToast("ATTIVITÀ ELIMINATA");
+    },
+    [showToast],
+  );
+
+  const linkActivity = useCallback((id: string, raceId: string) => {
+    setActivities((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, raceId: raceId || undefined } : a)),
+    );
+  }, []);
+
+  const showTrack = useCallback((id: string) => {
+    setActiveTrackId(id);
+    setPrevTab(tab === "profile" || tab === "club" ? prevTab : tab);
+    setTab("map");
+    setView("map");
+    setViewedAthlete(null);
+    window.setTimeout(scrollPageTop, 0);
+  }, [tab, prevTab]);
+
+  const clearTrack = useCallback(() => setActiveTrackId(null), []);
+
+  const activeActivity = useMemo(
+    () => (activeTrackId ? activities.find((a) => a.id === activeTrackId) ?? null : null),
+    [activeTrackId, activities],
+  );
+
+  const exportData = useCallback(() => {
+    const payload = {
+      app: "OriCal",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      favorites,
+      athlete: myAthlete,
+      following,
+      followingClubs,
+      goals,
+      activities,
+    };
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `orical-backup-${today}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast("BACKUP ESPORTATO");
+    } catch {
+      showToast("ESPORTAZIONE NON RIUSCITA");
+    }
+  }, [favorites, myAthlete, following, followingClubs, goals, activities, today, showToast]);
+
+  const importData = useCallback(
+    (raw: unknown): boolean => {
+      if (!raw || typeof raw !== "object") return false;
+      const d = raw as Record<string, unknown>;
+      if (!Array.isArray(d.favorites) && !d.athlete && !Array.isArray(d.activities) && !Array.isArray(d.goals)) {
+        return false;
+      }
+      if (Array.isArray(d.favorites)) {
+        setFavorites(d.favorites.filter((x): x is string => typeof x === "string"));
+      }
+      if (d.athlete && typeof d.athlete === "object" && typeof (d.athlete as AthleteIdentity).name === "string") {
+        setMyAthlete({
+          name: (d.athlete as AthleteIdentity).name,
+          club: typeof (d.athlete as AthleteIdentity).club === "string" ? (d.athlete as AthleteIdentity).club : "",
+        });
+      }
+      if (Array.isArray(d.following)) {
+        setFollowing(
+          d.following.filter(
+            (x): x is AthleteIdentity =>
+              Boolean(x) && typeof x === "object" && typeof (x as AthleteIdentity).name === "string",
+          ),
+        );
+      }
+      if (Array.isArray(d.followingClubs)) {
+        setFollowingClubs(d.followingClubs.filter((x): x is string => typeof x === "string"));
+      }
+      if (Array.isArray(d.goals)) {
+        setGoals(d.goals.filter((x): x is string => typeof x === "string"));
+      }
+      if (Array.isArray(d.activities)) {
+        setActivities(
+          d.activities.filter(
+            (a): a is Activity =>
+              Boolean(a) && typeof a === "object" && typeof (a as Activity).id === "string" && Array.isArray((a as Activity).points),
+          ),
+        );
+      }
+      setViewedAthlete(null);
+      setPickingIdentity(false);
+      showToast("DATI IMPORTATI");
+      return true;
+    },
+    [showToast],
+  );
+
   const openFilters = () => {
     setFiltersOpen(true);
     setListOpen(false);
@@ -918,6 +1163,13 @@ export default function Explorer({ races, today: serverToday }: Props) {
         today={today}
         fitKey={filterKey}
         hidden={tab !== "map"}
+        track={activeActivity?.points ?? null}
+        trackLabel={
+          activeActivity
+            ? `${activeActivity.name}${activeActivity.distanceKm ? ` · ${activeActivity.distanceKm.toFixed(2)} km` : ""}`
+            : null
+        }
+        onClearTrack={clearTrack}
       />
 
       {tab === "home" && (
@@ -952,6 +1204,10 @@ export default function Explorer({ races, today: serverToday }: Props) {
           followingClubs={followingClubs}
           canInstall={canInstall}
           onInstall={handleInstall}
+          updatedAt={updatedAt}
+          goalRaces={goalRaces}
+          approachRaces={approachRaces}
+          onOpenGoal={openRaceFromAnywhere}
         />
       )}
 
@@ -1030,6 +1286,14 @@ export default function Explorer({ races, today: serverToday }: Props) {
           canCancelPicker={pickingIdentity && Boolean(myAthlete)}
           onCancelPicker={cancelPicker}
           onOpenSearch={openSearch}
+          goals={goals}
+          activities={activities}
+          onAddActivity={addActivity}
+          onDeleteActivity={deleteActivity}
+          onLinkActivity={linkActivity}
+          onShowTrack={showTrack}
+          onExportData={exportData}
+          onImportData={importData}
         />
       )}
 
@@ -1038,7 +1302,9 @@ export default function Explorer({ races, today: serverToday }: Props) {
           <img src="/icons/icon-192.png" alt="" width={32} height={32} className="brand-icon" />
           <span className="brand-text">
             <span className="brand-title">OriCal</span>
-            <span className="brand-sub">Gare di orienteering</span>
+            <span className="brand-sub" title="Ultimo aggiornamento dal feed FISO">
+            {updatedAt ? `Feed FISO · ${formatFeedUpdate(updatedAt)}` : "Gare di orienteering"}
+          </span>
           </span>
         </button>
         <div className="topbar-actions">
@@ -1414,6 +1680,8 @@ export default function Explorer({ races, today: serverToday }: Props) {
           onClose={() => setSelectedId(null)}
           favorite={favorites.includes(selectedRace.id)}
           onToggleFavorite={() => toggleFavorite(selectedRace.id)}
+          goal={goals.includes(selectedRace.id)}
+          onToggleGoal={() => toggleGoal(selectedRace.id)}
         />
       )}
 

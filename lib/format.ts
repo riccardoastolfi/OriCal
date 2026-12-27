@@ -121,6 +121,27 @@ export function yearList(races: Race[]) {
   return Array.from(set).sort((a, b) => b.localeCompare(a));
 }
 
+/** Human date/time of the last FISO feed update (ISO string), shown in Italy time. */
+export function formatFeedUpdate(iso: string | null | undefined) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  try {
+    const parts = new Intl.DateTimeFormat("it-IT", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Rome",
+    }).formatToParts(d);
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+    return `${get("day")} ${get("month").replace(".", "")} ${get("year")}, ${get("hour")}:${get("minute")}`;
+  } catch {
+    return d.toISOString().slice(0, 16).replace("T", " ");
+  }
+}
+
 export function normalizeText(s: string) {
   return s
     .normalize("NFD")
