@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NotifyPermission } from "@/lib/notify";
 import {
   APP_AUTHOR,
@@ -45,6 +45,24 @@ export default function InfoSheet({
   onResetData,
 }: Props) {
   const [copied, setCopied] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    sync();
+    document.addEventListener("fullscreenchange", sync);
+    return () => document.removeEventListener("fullscreenchange", sync);
+  }, [open]);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    } catch {
+      /* fullscreen not supported by this browser */
+    }
+  };
 
   const copy = async (kind: string, value: string) => {
     const ok = await copyToClipboard(value);
@@ -151,10 +169,16 @@ export default function InfoSheet({
                 <button type="button" className="btn-outline" onClick={onInstall}>
                   {canInstall ? "Installa OriCal" : "Come installare"}
                 </button>
+                <button type="button" className="btn-outline" onClick={toggleFullscreen}>
+                  {isFullscreen ? "⛶ Esci da schermo intero" : "⛶ Schermo intero"}
+                </button>
                 <button type="button" className="btn-ghost" onClick={onOpenWelcome}>
                   Rivedi il messaggio di benvenuto
                 </button>
               </div>
+              <span className="hint">
+                L&apos;app installata si apre a schermo intero. Nel browser lo schermo intero si attiva al primo tocco.
+              </span>
             </div>
 
             <div className="info-field">

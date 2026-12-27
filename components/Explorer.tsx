@@ -473,6 +473,50 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     };
   }, [showToast]);
 
+  // Open fullscreen automatically at the first interaction (browsers need a user gesture).
+  // Installed apps already start fullscreen thanks to the manifest.
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches ||
+      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+    const root = document.documentElement;
+    if (standalone || typeof root.requestFullscreen !== "function") return;
+    try {
+      if (sessionStorage.getItem("orical-fs-tried")) return;
+    } catch {
+      /* ignore storage errors */
+    }
+    let done = false;
+    const cleanup = () => {
+      window.removeEventListener("pointerdown", attempt, true);
+      window.removeEventListener("touchend", attempt, true);
+      window.removeEventListener("keydown", attempt, true);
+    };
+    const attempt = () => {
+      if (done) return;
+      done = true;
+      cleanup();
+      try {
+        sessionStorage.setItem("orical-fs-tried", "1");
+      } catch {
+        /* ignore storage errors */
+      }
+      if (document.fullscreenElement) return;
+      try {
+        const res = root.requestFullscreen({ navigationUI: "hide" });
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      } catch {
+        /* fullscreen not allowed */
+      }
+    };
+    window.addEventListener("pointerdown", attempt, { capture: true, once: true });
+    window.addEventListener("touchend", attempt, { capture: true, once: true });
+    window.addEventListener("keydown", attempt, { capture: true, once: true });
+    return cleanup;
+  }, []);
+
   // Offline indicator.
   useEffect(() => {
     const onOffline = () => showToast("SEI OFFLINE: USO DATI E MAPPE SALVATE", 4200);
