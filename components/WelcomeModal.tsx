@@ -1,14 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import {
-  APP_VERSION,
-  PAYPAL_EMAIL,
-  PAYPAL_URL,
-  SATISPAY_DISPLAY,
-  SATISPAY_PHONE,
-  copyToClipboard,
-} from "@/lib/info";
+import { APP_VERSION, PAYPAL_EMAIL, PAYPAL_URL, SATISPAY_DISPLAY, SATISPAY_URL } from "@/lib/info";
 
 type Props = {
   canInstall: boolean;
@@ -18,16 +10,6 @@ type Props = {
 };
 
 export default function WelcomeModal({ canInstall, onInstall, onClose, onOpenInfo }: Props) {
-  const [copied, setCopied] = useState<"satispay" | "paypal" | null>(null);
-
-  const copy = async (kind: "satispay" | "paypal") => {
-    const ok = await copyToClipboard(kind === "satispay" ? SATISPAY_PHONE : PAYPAL_EMAIL);
-    if (ok) {
-      setCopied(kind);
-      window.setTimeout(() => setCopied(null), 2200);
-    }
-  };
-
   return (
     <div className="welcome-backdrop" role="dialog" aria-modal="true" aria-label="Benvenuto in OriCal">
       <div className="welcome-card">
@@ -70,13 +52,12 @@ export default function WelcomeModal({ canInstall, onInstall, onClose, onOpenInf
             <a className="btn-donate paypal" href={PAYPAL_URL} target="_blank" rel="noopener noreferrer">
               Dona con PayPal
             </a>
-            <button type="button" className="btn-donate satispay" onClick={() => copy("satispay")}>
-              {copied === "satispay" ? "✓ Numero copiato" : `Satispay ${SATISPAY_DISPLAY}`}
-            </button>
+            <a className="btn-donate satispay" href={SATISPAY_URL} target="_blank" rel="noopener noreferrer">
+              Dona con Satispay
+            </a>
           </div>
           <p className="welcome-donate-hint">
-            PayPal: <b>{PAYPAL_EMAIL}</b> · Satispay: <b>{SATISPAY_DISPLAY}</b> (tocca per copiare il numero,
-            poi usa &ldquo;Paga&rdquo; in Satispay).
+            PayPal.Me: <b>{PAYPAL_EMAIL}</b> · Satispay: <b>{SATISPAY_DISPLAY}</b>
           </p>
         </section>
 

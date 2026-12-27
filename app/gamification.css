@@ -1,0 +1,282 @@
+/* ---------- Athlete gamification: level, XP, career stats, favourites, months ---------- */
+
+.level-card {
+  background: linear-gradient(135deg, #ff7a3d 0%, #fc4c02 60%, #e04300 100%);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 10px 24px rgba(252, 76, 2, 0.25);
+}
+
+.level-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.level-badge {
+  flex-shrink: 0;
+  width: 54px;
+  height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  line-height: 1;
+}
+
+.level-badge-num {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.level-badge-label {
+  margin-top: 3px;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+}
+
+.level-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.level-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
+}
+
+.level-name {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.level-xp {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.05;
+}
+
+.level-xp b {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.level-xp small {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+
+.xp-bar {
+  height: 9px;
+  margin-top: 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.xp-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #fff;
+  transition: width 0.4s ease;
+}
+
+.level-note {
+  margin: 7px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+.crazy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.crazy-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 11px 6px;
+  border-radius: 12px;
+  background: #faf9f7;
+  border: 1px solid #f0eeea;
+  text-align: center;
+  min-height: 76px;
+}
+
+.crazy-num {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--ink2);
+}
+
+.crazy-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted2);
+  line-height: 1.25;
+}
+
+.fav-stats {
+  display: flex;
+  flex-direction: column;
+}
+
+.fav-stat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f1efeb;
+}
+
+.fav-stat:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.fav-stat-icon {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--strava-soft);
+  font-size: 17px;
+}
+
+.fav-stat-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fav-stat-body small {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted2);
+}
+
+.fav-stat-body b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink2);
+  overflow-wrap: anywhere;
+}
+
+.fav-stat-count {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--strava-dark);
+}
+
+.month-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 104px;
+  padding-top: 4px;
+}
+
+.month-col {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.month-track {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  background: #f4f2ef;
+  border-radius: 5px 5px 3px 3px;
+  overflow: hidden;
+}
+
+.month-bar {
+  width: 100%;
+  background: #ffb591;
+  border-radius: 5px 5px 0 0;
+  transition: height 0.3s ease;
+}
+
+.month-bar.best {
+  background: var(--strava);
+}
+
+.month-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--muted2);
+}
+
+.activity-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 2px;
+}
+
+@media (max-width: 900px) {
+  .crazy-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .crazy-item {
+    min-height: 68px;
+    padding: 9px 6px;
+  }
+
+  .crazy-num {
+    font-size: 19px;
+  }
+
+  .level-name {
+    font-size: 15.5px;
+  }
+
+  .month-chart {
+    gap: 3px;
+  }
+
+  .month-label {
+    font-size: 8.5px;
+  }
+}

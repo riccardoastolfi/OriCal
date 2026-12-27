@@ -189,9 +189,31 @@ export default function ProfileView({
 
   const stats = useMemo(() => (results ? computeStats(results, raceById) : null), [results, raceById]);
   const achievements = useMemo(
-    () => (results ? computeAchievements(results, raceById) : []),
-    [results, raceById],
+    () => (results ? computeAchievements(results, raceById, activities.length) : []),
+    [results, raceById, activities.length],
   );
+
+  const activityTotals = useMemo(() => {
+    if (!isMe || activities.length === 0) return null;
+    let km = 0;
+    let sec = 0;
+    let asc = 0;
+    let ascCount = 0;
+    for (const a of activities) {
+      km += a.distanceKm;
+      sec += a.durationSec;
+      if (a.ascentM != null) {
+        asc += a.ascentM;
+        ascCount += 1;
+      }
+    }
+    return {
+      count: activities.length,
+      km: Math.round(km * 10) / 10,
+      sec,
+      asc: ascCount > 0 ? Math.round(asc) : null,
+    };
+  }, [activities, isMe]);
 
   const myUpcoming = useMemo(() => {
     if (!isMe) return [];
@@ -378,6 +400,11 @@ export default function ProfileView({
               )}
               <div className="profile-chips">
                 {isMe && <span className="tag tag-orange">Il tuo profilo</span>}
+                {stats && (
+                  <span className="tag tag-level">
+                    Lv. {stats.level.index} · {stats.level.name}
+                  </span>
+                )}
                 {latestClass && <span className="tag tag-soft">Categoria {latestClass}</span>}
                 {results && (
                   <span className="tag tag-soft">
@@ -447,6 +474,173 @@ export default function ProfileView({
                 <span className="stat-label">Stagioni</span>
               </div>
             </div>
+
+            <section className="card level-card">
+              <div className="level-top">
+                <div className="level-badge">
+                  <span className="level-badge-num">{stats.level.index}</span>
+                  <span className="level-badge-label">LIVELLO</span>
+                </div>
+                <div className="level-info">
+                  <span className="level-kicker">Livello OriCal</span>
+                  <span className="level-name">{stats.level.name}</span>
+                </div>
+                <div className="level-xp">
+                  <b>{stats.xp}</b>
+                  <small>XP</small>
+                </div>
+              </div>
+              <div
+                className="xp-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={stats.level.progress}
+                aria-label="Progresso verso il prossimo livello"
+              >
+                <div className="xp-fill" style={{ width: `${stats.level.progress}%` }} />
+              </div>
+              <p className="level-note">
+                {stats.level.nextXp != null
+                  ? `Ancora ${Math.max(0, stats.level.nextXp - stats.xp)} XP per il prossimo livello.`
+                  : "Hai raggiunto il livello massimo!"}
+              </p>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h3>Numeri della carriera</h3>
+                <span className="card-note">stile Strava</span>
+              </div>
+              <div className="crazy-grid">
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.top10}</span>
+                  <span className="crazy-label">Top 10</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.podiumRate}%</span>
+                  <span className="crazy-label">% podi</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.winRate}%</span>
+                  <span className="crazy-label">% vittorie</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.bestPos != null ? posLabel(String(stats.bestPos)) : "—"}</span>
+                  <span className="crazy-label">Miglior piazzamento</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.avgPos != null ? stats.avgPos : "—"}</span>
+                  <span className="crazy-label">Media piazzamento</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.currentStreak}</span>
+                  <span className="crazy-label">Stagioni di fila</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.bestStreak}</span>
+                  <span className="crazy-label">Miglior serie</span>
+                </div>
+                <div className="crazy-item">
+                  <span className="crazy-num">{stats.bestYear ? stats.bestYear.count : "—"}</span>
+                  <span className="crazy-label">Record gare in un anno</span>
+                </div>
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h3>I tuoi preferiti</h3>
+              </div>
+              <div className="fav-stats">
+                {stats.disciplines[0] && (
+                  <div className="fav-stat">
+                    <span className="fav-stat-icon">🧭</span>
+                    <span className="fav-stat-body">
+                      <small>Disciplina preferita</small>
+                      <b>{stats.disciplines[0].name}</b>
+                    </span>
+                    <span className="fav-stat-count">{stats.disciplines[0].count}</span>
+                  </div>
+                )}
+                {stats.favoriteClass && (
+                  <div className="fav-stat">
+                    <span className="fav-stat-icon">🏷️</span>
+                    <span className="fav-stat-body">
+                      <small>Categoria preferita</small>
+                      <b>{stats.favoriteClass.name}</b>
+                    </span>
+                    <span className="fav-stat-count">{stats.favoriteClass.count}</span>
+                  </div>
+                )}
+                {stats.favoriteRegion && (
+                  <div className="fav-stat">
+                    <span className="fav-stat-icon">🗺️</span>
+                    <span className="fav-stat-body">
+                      <small>Regione preferita</small>
+                      <b>{stats.favoriteRegion.name}</b>
+                    </span>
+                    <span className="fav-stat-count">{stats.favoriteRegion.count}</span>
+                  </div>
+                )}
+                {stats.favoriteProvince && (
+                  <div className="fav-stat">
+                    <span className="fav-stat-icon">📍</span>
+                    <span className="fav-stat-body">
+                      <small>Provincia preferita</small>
+                      <b>{stats.favoriteProvince.name}</b>
+                    </span>
+                    <span className="fav-stat-count">{stats.favoriteProvince.count}</span>
+                  </div>
+                )}
+                {stats.favoriteMonth && (
+                  <div className="fav-stat">
+                    <span className="fav-stat-icon">📅</span>
+                    <span className="fav-stat-body">
+                      <small>Mese preferito</small>
+                      <b>{stats.favoriteMonth.name}</b>
+                    </span>
+                    <span className="fav-stat-count">{stats.favoriteMonth.count}</span>
+                  </div>
+                )}
+                {athlete.club && (
+                  <div className="fav-stat">
+                    <span className="fav-stat-icon">👥</span>
+                    <span className="fav-stat-body">
+                      <small>Società</small>
+                      <b>{athlete.club}</b>
+                    </span>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {stats.total > 0 && (
+              <section className="card">
+                <div className="card-head">
+                  <h3>Gare per mese</h3>
+                  <span className="card-note">quando corri di più</span>
+                </div>
+                <div className="month-chart" role="img" aria-label="Numero di gare per mese">
+                  {stats.months.map((count, i) => {
+                    const maxMonth = Math.max(...stats.months);
+                    const names = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+                    return (
+                      <div className="month-col" key={names[i]}>
+                        <div className="month-track">
+                          <div
+                            className={`month-bar${count > 0 && count === maxMonth ? " best" : ""}`}
+                            style={{ height: `${maxMonth > 0 && count > 0 ? Math.max(10, (count / maxMonth) * 100) : 0}%` }}
+                            title={`${names[i]}: ${count}`}
+                          />
+                        </div>
+                        <span className="month-label">{names[i]}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {stats.years.length > 0 && (
               <section className="card">
@@ -576,6 +770,14 @@ export default function ProfileView({
                   e collegala a una gara salvata. La traccia si apre sulla mappa.
                 </p>
                 {gpxMsg && <p className="results-empty">{gpxMsg}</p>}
+                {activityTotals && (
+                  <div className="activity-totals">
+                    <span className="chip">🛰️ {activityTotals.count} uscite</span>
+                    <span className="chip">📏 {activityTotals.km} km</span>
+                    <span className="chip">⏱ {formatDuration(activityTotals.sec)}</span>
+                    {activityTotals.asc != null && <span className="chip">⛰ +{activityTotals.asc} m</span>}
+                  </div>
+                )}
                 {activities.length === 0 ? (
                   <p className="hint">Nessuna attività importata. La traccia resta su questo dispositivo.</p>
                 ) : (

@@ -1,15 +1,18 @@
 /** App info, donation details and a small clipboard helper. */
 
-export const APP_VERSION = "1.2.0";
+export const APP_VERSION = "1.3.0";
 export const APP_AUTHOR = "Riccardo Astolfi";
 export const CONTACT_EMAIL = "riccardo.astolfi@gmail.com";
 export const PAYPAL_EMAIL = "riccardo.astolfi@gmail.com";
-export const PAYPAL_URL = `https://www.paypal.com/donate/?business=${encodeURIComponent(PAYPAL_EMAIL)}&currency_code=EUR&item_name=${encodeURIComponent("Offerta per OriCal")}`;
+export const PAYPAL_URL = "https://www.paypal.com/paypalme/astolfiriccardo?utm_source=substack&utm_medium=email";
+export const SATISPAY_URL =
+  "https://web.satispay.com/download/qrcode/S6Y-CON--E57AF8DB-73B0-4411-BC41-DE223F872D69?locale=it";
 export const SATISPAY_PHONE = "+393515019154";
 export const SATISPAY_DISPLAY = "+39 351 501 9154";
 export const GITHUB_URL = "https://github.com/riccardoastolfi/OriCal";
 
 export const RELEASE_NOTES: string[] = [
+  "1.3.0 — Livello, XP, statistiche della carriera e nuovi obiettivi nel profilo; link PayPal.Me e Satispay.",
   "1.2.0 — Informazioni, impostazioni e privacy; funziona in locale anche senza campo.",
   "1.1.3 — Gara obiettivo, attività GPX, classifiche, backup e ora dell'ultimo aggiornamento FISO.",
   "1.1.0 — Profilo atleta, società, statistiche, feed e grafica chiara.",

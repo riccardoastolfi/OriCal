@@ -12,6 +12,7 @@ import {
   RELEASE_NOTES,
   SATISPAY_DISPLAY,
   SATISPAY_PHONE,
+  SATISPAY_URL,
   copyToClipboard,
 } from "@/lib/info";
 
@@ -251,12 +252,12 @@ export default function InfoSheet({
                 <a className="btn-donate paypal" href={PAYPAL_URL} target="_blank" rel="noopener noreferrer">
                   Dona con PayPal
                 </a>
-                <button type="button" className="btn-donate satispay" onClick={() => copy("satispay", SATISPAY_PHONE)}>
-                  {copied === "satispay" ? "✓ Numero copiato" : `Satispay ${SATISPAY_DISPLAY}`}
-                </button>
+                <a className="btn-donate satispay" href={SATISPAY_URL} target="_blank" rel="noopener noreferrer">
+                  Dona con Satispay
+                </a>
               </div>
               <p className="welcome-donate-hint">
-                PayPal: <b>{PAYPAL_EMAIL}</b>{" "}
+                PayPal.Me: <b>{PAYPAL_EMAIL}</b>{" "}
                 <button type="button" className="mini-copy" onClick={() => copy("paypal", PAYPAL_EMAIL)}>
                   {copied === "paypal" ? "✓ copiato" : "copia"}
                 </button>
@@ -265,7 +266,7 @@ export default function InfoSheet({
                 <button type="button" className="mini-copy" onClick={() => copy("satispay", SATISPAY_PHONE)}>
                   {copied === "satispay" ? "✓ copiato" : "copia"}
                 </button>{" "}
-                — in Satispay tocca &ldquo;Paga&rdquo; e inserisci il numero.
+                — oppure apri il link Satispay per il QR di pagamento.
               </p>
             </div>
           </section>

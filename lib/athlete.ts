@@ -28,6 +28,16 @@ export type Achievement = {
   unlocked: boolean;
 };
 
+export type RankedCount = { name: string; count: number };
+
+export type AthleteLevel = {
+  index: number;
+  name: string;
+  xp: number;
+  nextXp: number | null;
+  progress: number; // 0..100 toward the next level
+};
+
 export type AthleteStats = {
   total: number;
   wins: number;
@@ -37,7 +47,49 @@ export type AthleteStats = {
   disciplines: { name: string; count: number }[];
   years: { year: string; count: number }[];
   bestYear: { year: string; count: number } | null;
+  top10: number;
+  podiumRate: number;
+  winRate: number;
+  bestPos: number | null;
+  avgPos: number | null;
+  bestStreak: number;
+  currentStreak: number;
+  months: number[]; // 12 counts, January..December
+  favoriteMonth: RankedCount | null;
+  regions: RankedCount[];
+  favoriteRegion: RankedCount | null;
+  favoriteProvince: RankedCount | null;
+  classes: RankedCount[];
+  favoriteClass: RankedCount | null;
+  xp: number;
+  level: AthleteLevel;
 };
+
+const SHORT_MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+// Level names for the gamification card (XP thresholds).
+const XP_TIERS: { name: string; min: number }[] = [
+  { name: "Bussola spenta", min: 0 },
+  { name: "Principiante", min: 100 },
+  { name: "Esploratore", min: 300 },
+  { name: "Orientista", min: 700 },
+  { name: "Cacciatore di lanterne", min: 1500 },
+  { name: "Maestro dei boschi", min: 3000 },
+  { name: "Leggenda dell'orienteering", min: 6000 },
+];
+
+function topCounts(map: Map<string, number>, limit = 5): RankedCount[] {
+  return Array.from(map.entries())
+    .filter(([name]) => name.trim() !== "")
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "it"))
+    .slice(0, limit);
+}
+
+function bump(map: Map<string, number>, key: string) {
+  if (!key) return;
+  map.set(key, (map.get(key) ?? 0) + 1);
+}
 
 // Same generic leading words skipped by the index builder for club names.
 const GENERIC_WORDS = new Set([
@@ -272,22 +324,39 @@ export async function getFeed(
 export function computeStats(results: AthleteResult[], raceById: Map<string, Race>): AthleteStats {
   let wins = 0;
   let podiums = 0;
+  let top10 = 0;
+  let posSum = 0;
+  let posCount = 0;
+  let bestPos: number | null = null;
   const years = new Map<string, number>();
   const disciplines = new Map<string, number>();
+  const regions = new Map<string, number>();
+  const provinces = new Map<string, number>();
+  const classes = new Map<string, number>();
   const clubs = new Set<string>();
+  const months = new Array<number>(12).fill(0);
   for (const r of results) {
     const n = Number(r.pos);
     if (r.pos && Number.isInteger(n) && n >= 1) {
       if (n === 1) wins += 1;
       if (n <= 3) podiums += 1;
+      if (n <= 10) top10 += 1;
+      posSum += n;
+      posCount += 1;
+      if (bestPos == null || n < bestPos) bestPos = n;
     }
     if (r.club) clubs.add(norm(r.club));
+    bump(classes, r.cls);
     const race = raceById.get(r.raceId);
     if (!race) continue;
     const year = race.date.slice(0, 4);
     years.set(year, (years.get(year) ?? 0) + 1);
+    const month = Number(race.date.slice(5, 7));
+    if (month >= 1 && month <= 12) months[month - 1] += 1;
     const disc = race.disciplines[0] || "C-O";
     disciplines.set(disc, (disciplines.get(disc) ?? 0) + 1);
+    bump(regions, race.region);
+    bump(provinces, race.province);
   }
   const yearList = Array.from(years.entries())
     .map(([year, count]) => ({ year, count }))
@@ -296,47 +365,129 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
     (best, y) => (best == null || y.count > best.count ? y : best),
     null,
   );
+  // Consecutive seasons with at least one race.
+  let bestStreak = 0;
+  let run = 0;
+  let prev = 0;
+  for (const y of yearList) {
+    const num = Number(y.year);
+    if (prev && num === prev + 1) run += 1;
+    else run = 1;
+    prev = num;
+    if (run > bestStreak) bestStreak = run;
+  }
+  const currentStreak = yearList.length > 0 ? run : 0;
+
+  const total = results.length;
+  const discList = Array.from(disciplines.entries())
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count);
+  const regionList = topCounts(regions, 5);
+  const classList = topCounts(classes, 5);
+  const monthList = months
+    .map((count, i) => ({ name: SHORT_MONTHS[i], count }))
+    .filter((m) => m.count > 0)
+    .sort((a, b) => b.count - a.count);
+
+  const xp = total * 10 + top10 * 15 + podiums * 25 + wins * 50 + yearList.length * 20 + discList.length * 50 + regions.size * 20;
+  let tier = 0;
+  for (let i = 0; i < XP_TIERS.length; i++) {
+    if (xp >= XP_TIERS[i].min) tier = i;
+  }
+  const curMin = XP_TIERS[tier].min;
+  const next = XP_TIERS[tier + 1] ?? null;
+  const progress = next ? Math.max(0, Math.min(100, Math.round(((xp - curMin) / (next.min - curMin)) * 100))) : 100;
+  const level: AthleteLevel = {
+    index: tier + 1,
+    name: XP_TIERS[tier].name,
+    xp,
+    nextXp: next ? next.min : null,
+    progress,
+  };
+
   return {
-    total: results.length,
+    total,
     wins,
     podiums,
     seasons: years.size,
     clubs: clubs.size,
-    disciplines: Array.from(disciplines.entries())
-      .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count),
+    disciplines: discList,
     years: yearList,
     bestYear,
+    top10,
+    podiumRate: total > 0 ? Math.round((podiums / total) * 100) : 0,
+    winRate: total > 0 ? Math.round((wins / total) * 100) : 0,
+    bestPos,
+    avgPos: posCount > 0 ? Math.round((posSum / posCount) * 10) / 10 : null,
+    bestStreak,
+    currentStreak,
+    months,
+    favoriteMonth: monthList[0] ?? null,
+    regions: regionList,
+    favoriteRegion: regionList[0] ?? null,
+    favoriteProvince: topCounts(provinces, 1)[0] ?? null,
+    classes: classList,
+    favoriteClass: classList[0] ?? null,
+    xp,
+    level,
   };
 }
 
-export function computeAchievements(results: AthleteResult[], raceById: Map<string, Race>): Achievement[] {
+export function computeAchievements(
+  results: AthleteResult[],
+  raceById: Map<string, Race>,
+  activitiesCount = 0,
+): Achievement[] {
   let podiums = 0;
   let wins = 0;
+  let top10 = 0;
   for (const r of results) {
     const n = Number(r.pos);
     if (r.pos && Number.isInteger(n) && n >= 1) {
       if (n === 1) wins += 1;
       if (n <= 3) podiums += 1;
+      if (n <= 10) top10 += 1;
     }
   }
   const seasons = new Set<string>();
   const disciplines = new Set<string>();
+  const regions = new Set<string>();
+  const months = new Set<string>();
   for (const r of results) {
     const race = raceById.get(r.raceId);
     if (!race) continue;
     seasons.add(race.date.slice(0, 4));
+    months.add(race.date.slice(5, 7));
+    if (race.region) regions.add(norm(race.region));
     for (const d of race.disciplines) disciplines.add(d);
+  }
+  const yearsSorted = Array.from(seasons).map(Number).sort((a, b) => a - b);
+  let bestStreak = 0;
+  let run = 0;
+  let prev = 0;
+  for (const num of yearsSorted) {
+    run = prev && num === prev + 1 ? run + 1 : 1;
+    prev = num;
+    if (run > bestStreak) bestStreak = run;
   }
   return [
     { id: "first", icon: "🏁", title: "Prima gara", desc: "Primo risultato pubblicato", unlocked: results.length >= 1 },
     { id: "podium", icon: "🥉", title: "Primo podio", desc: "Almeno un posto nei primi 3", unlocked: podiums >= 1 },
     { id: "win", icon: "🏆", title: "Prima vittoria", desc: "Primo posto in categoria", unlocked: wins >= 1 },
     { id: "ten", icon: "🔟", title: "10 gare", desc: "Dieci risultati in classifica", unlocked: results.length >= 10 },
+    { id: "top10", icon: "🎯", title: "Top 10", desc: "Dieci piazzamenti nei primi 10", unlocked: top10 >= 10 },
     { id: "podiums5", icon: "🥇", title: "5 podi", desc: "Cinque piazzamenti nei primi 3", unlocked: podiums >= 5 },
+    { id: "podiums10", icon: "👑", title: "10 podi", desc: "Dieci piazzamenti nei primi 3", unlocked: podiums >= 10 },
+    { id: "wins5", icon: "⚡", title: "5 vittorie", desc: "Cinque primi posti in categoria", unlocked: wins >= 5 },
     { id: "fifty", icon: "⭐", title: "50 gare", desc: "Cinquanta risultati in classifica", unlocked: results.length >= 50 },
+    { id: "hundred", icon: "💯", title: "100 gare", desc: "Cento risultati in classifica", unlocked: results.length >= 100 },
     { id: "seasons5", icon: "📅", title: "5 stagioni", desc: "Gare in cinque anni diversi", unlocked: seasons.size >= 5 },
+    { id: "seasons10", icon: "🗓️", title: "10 stagioni", desc: "Gare in dieci anni diversi", unlocked: seasons.size >= 10 },
+    { id: "streak3", icon: "🔥", title: "3 stagioni di fila", desc: "Gare per tre anni consecutivi", unlocked: bestStreak >= 3 },
     { id: "disc3", icon: "🧭", title: "3 discipline", desc: "Gare in tre discipline diverse", unlocked: disciplines.size >= 3 },
+    { id: "regions5", icon: "🗺️", title: "5 regioni", desc: "Gare in cinque regioni diverse", unlocked: regions.size >= 5 },
+    { id: "months6", icon: "📆", title: "6 mesi", desc: "Gare in sei mesi dell'anno diversi", unlocked: months.size >= 6 },
+    { id: "gpx1", icon: "🛰️", title: "Esploratore GPS", desc: "Almeno una traccia GPX importata", unlocked: activitiesCount >= 1 },
   ];
 }
 

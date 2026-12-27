@@ -10,7 +10,8 @@ Installabile come app (PWA).
 - **Funziona in locale, anche senza campo**: nelle gare di orienteering la connessione spesso manca. Profilo, gare salvate, obiettivi, società seguite e tracce GPX restano sul telefono; mappe, gare, classifiche e ricerche già viste restano disponibili offline. Nessun account obbligatorio e nessun server per i dati personali.
 - **Primo avvio**: un popup propone di installare l'app e di sostenere il progetto con PayPal o Satispay.
 - **Info e impostazioni** (Tu → Info): istruzioni, schermata di avvio (Home/Mappa/Gare), notifiche, installazione, privacy, versione, autore, codice su GitHub, donazioni e cancellazione dei dati locali.
-- **Gratuita**: OriCal non ha pubblicità né abbonamenti. Si può offrire un caffè con PayPal (riccardo.astolfi@gmail.com) o Satispay (+39 351 501 9154).
+- **Gratuita**: OriCal non ha pubblicità né abbonamenti. Si può offrire un caffè con [PayPal.Me](https://www.paypal.com/paypalme/astolfiriccardo) o [Satispay](https://web.satispay.com/download/qrcode/S6Y-CON--E57AF8DB-73B0-4411-BC41-DE223F872D69?locale=it).
+- **Profilo giocoso**: livello OriCal con XP e barra di progresso, percentuali di podi e vittorie, media e miglior piazzamento, serie di stagioni, preferiti (disciplina, categoria, regione, provincia, mese), grafico gare per mese, 17 obiettivi da sbloccare e totali delle attività GPS.
 - Barra in basso con cinque sezioni: **Home**, **Mappa**, **Gare**, **Società** e **Tu**.
 - **Home**: saluto con il tuo profilo, prossima gara salvata, gare del fine settimana e attività degli atleti e società che segui.
 - **Profilo atleta** (tab Tu): scegli il tuo nome tra tutti i risultati FISO. L'app mostra gare, podi, vittorie, stagioni, grafico gare per anno, discipline, obiettivi sbloccati e storico dei risultati. Il profilo resta sul dispositivo.
