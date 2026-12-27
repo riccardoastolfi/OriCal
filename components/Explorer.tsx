@@ -32,6 +32,8 @@ import WeekendView from "./WeekendView";
 import HomeView from "./HomeView";
 import ProfileView from "./ProfileView";
 import ClubsView from "./ClubsView";
+import WelcomeModal from "./WelcomeModal";
+import InfoSheet, { type StartTab } from "./InfoSheet";
 import {
   athleteKey,
   getFeed,
@@ -82,6 +84,8 @@ const FOLLOW_CLUBS_KEY = "orical-following-clubs-v1";
 const GOALS_KEY = "orical-goals-v1";
 const ACTIVITIES_KEY = "orical-activities-v1";
 const FEED_SEEN_KEY = "orical-feed-seen-v1";
+const SETTINGS_KEY = "orical-settings-v1";
+const WELCOME_KEY = "orical-welcome-v1";
 
 function maxDate(a: string, b: string) {
   return a >= b ? a : b;
@@ -139,6 +143,11 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const [activities, setActivities] = useState<Activity[]>([]);
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
 
+  // Local settings, welcome popup and info sheet.
+  const [startTabSetting, setStartTabSetting] = useState<StartTab>("home");
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+
   // Drawers
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
@@ -182,6 +191,19 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   // read filters/view from a shared link and load saved races.
   useEffect(() => {
     setToday(localToday());
+    let savedStart: StartTab = "home";
+    try {
+      const rawSet = localStorage.getItem(SETTINGS_KEY);
+      if (rawSet) {
+        const st = JSON.parse(rawSet) as { startTab?: string };
+        if (st.startTab === "home" || st.startTab === "map" || st.startTab === "races") {
+          savedStart = st.startTab;
+          setStartTabSetting(st.startTab);
+        }
+      }
+    } catch {
+      /* ignore bad settings */
+    }
     try {
       const params = new URLSearchParams(window.location.search);
       const pWhen = params.get("when");
@@ -227,6 +249,12 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
         setTab("profile");
       } else if (pSocieta) {
         setTab("club");
+      } else if (savedStart === "map") {
+        setTab("map");
+        setView("map");
+      } else if (savedStart === "races") {
+        setTab("races");
+        setView("table");
       }
       const pGara = params.get("gara");
       if (pGara) setSelectedId(pGara);
@@ -300,6 +328,11 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
       /* ignore storage errors */
     }
     setNotifyPerm(getNotifyPermission());
+    try {
+      if (!localStorage.getItem(WELCOME_KEY)) setWelcomeOpen(true);
+    } catch {
+      /* ignore storage errors */
+    }
     setHydrated(true);
   }, []);
 
@@ -389,6 +422,15 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
       /* storage may be full with very large tracks */
     }
   }, [hydrated, activities]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ startTab: startTabSetting }));
+    } catch {
+      /* ignore */
+    }
+  }, [hydrated, startTabSetting]);
 
   // Register the service worker (installable app + offline shell).
   useEffect(() => {
@@ -1133,6 +1175,44 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     }
   };
 
+  const closeWelcome = () => {
+    try {
+      localStorage.setItem(WELCOME_KEY, new Date().toISOString());
+    } catch {
+      /* ignore */
+    }
+    setWelcomeOpen(false);
+  };
+
+  const openInfoFromWelcome = () => {
+    closeWelcome();
+    setInfoOpen(true);
+  };
+
+  const reopenWelcome = () => {
+    setInfoOpen(false);
+    setWelcomeOpen(true);
+  };
+
+  const changeStartTab = (t: StartTab) => {
+    setStartTabSetting(t);
+    showToast("IMPOSTAZIONI SALVATE");
+  };
+
+  const resetLocalData = () => {
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("orical-")) keys.push(k);
+      }
+      keys.forEach((k) => localStorage.removeItem(k));
+    } catch {
+      /* ignore */
+    }
+    window.location.reload();
+  };
+
   const handleInstall = async () => {
     const ev = installPromptRef.current;
     if (ev) {
@@ -1294,6 +1374,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
           onShowTrack={showTrack}
           onExportData={exportData}
           onImportData={importData}
+          onOpenInfo={() => setInfoOpen(true)}
         />
       )}
 
@@ -1686,6 +1767,28 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
       )}
 
       {toast && <div className="toast">{toast}</div>}
+
+      {welcomeOpen && (
+        <WelcomeModal
+          canInstall={canInstall}
+          onInstall={handleInstall}
+          onClose={closeWelcome}
+          onOpenInfo={openInfoFromWelcome}
+        />
+      )}
+
+      <InfoSheet
+        open={infoOpen}
+        onClose={() => setInfoOpen(false)}
+        startTab={startTabSetting}
+        onChangeStartTab={changeStartTab}
+        notifyPermission={notifyPerm}
+        onEnableNotifications={enableNotifications}
+        canInstall={canInstall}
+        onInstall={handleInstall}
+        onOpenWelcome={reopenWelcome}
+        onResetData={resetLocalData}
+      />
 
       {installHelp && (
         <div className="modal-center" role="dialog" aria-label="Come installare l'app">

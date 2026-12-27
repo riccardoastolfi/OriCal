@@ -1,0 +1,421 @@
+/* ---------- Welcome popup (first open) and info/settings sheet ---------- */
+
+.welcome-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(20, 20, 24, 0.5);
+  backdrop-filter: blur(3px);
+  overflow-y: auto;
+}
+
+.welcome-card {
+  position: relative;
+  width: min(100%, 440px);
+  max-height: calc(100dvh - 28px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28);
+}
+
+.welcome-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--ink2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.welcome-close:hover {
+  background: #e8e5e1;
+}
+
+.welcome-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 34px;
+}
+
+.welcome-icon {
+  flex-shrink: 0;
+  border-radius: 13px;
+  display: block;
+}
+
+.welcome-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--ink2);
+}
+
+.welcome-head p {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--muted2);
+}
+
+.welcome-offline {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--strava-soft);
+  border: 1px solid #f7d5c2;
+}
+
+.welcome-offline-icon {
+  font-size: 19px;
+  line-height: 1.1;
+}
+
+.welcome-offline p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink2);
+}
+
+.welcome-section {
+  padding-top: 12px;
+  border-top: 1px solid #f1efeb;
+}
+
+.welcome-section h3,
+.donate-box h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink2);
+}
+
+.welcome-section p,
+.donate-box p {
+  margin: 0 0 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted2);
+}
+
+.donate-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-donate {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 15px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.btn-donate.paypal {
+  background: #0070ba;
+  border: 1px solid #0070ba;
+  color: #fff;
+}
+
+.btn-donate.paypal:hover {
+  background: #005e9c;
+  border-color: #005e9c;
+}
+
+.btn-donate.satispay {
+  background: #fff;
+  border: 1px solid #d9d5cf;
+  color: var(--ink2);
+}
+
+.btn-donate.satispay:hover {
+  background: var(--soft);
+}
+
+.welcome-donate-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted2);
+  overflow-wrap: anywhere;
+}
+
+.welcome-donate-hint b {
+  color: var(--ink2);
+}
+
+.welcome-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.btn-link {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--strava-dark);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+.welcome-start {
+  flex: 1;
+  max-width: 150px;
+}
+
+.welcome-version {
+  margin: 0;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--dim);
+}
+
+/* ---------- Info + settings sheet ---------- */
+.info-sheet {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2600;
+  width: min(100vw, 580px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg2);
+  box-shadow: var(--shadow-md);
+}
+
+.info-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: calc(12px + env(safe-area-inset-top)) 14px 12px 18px;
+  background: #fff;
+  border-bottom: 1px solid var(--border);
+}
+
+.info-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink2);
+}
+
+.info-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 14px calc(26px + env(safe-area-inset-bottom));
+}
+
+.info-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.info-hero-icon {
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--strava-soft);
+  font-size: 21px;
+}
+
+.info-hero h3 {
+  margin: 0 0 3px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink2);
+}
+
+.info-hero p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--muted2);
+}
+
+.info-list {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted2);
+}
+
+.info-list li::marker {
+  color: var(--strava);
+}
+
+.info-steps {
+  margin: 0;
+  padding-left: 19px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted2);
+}
+
+.info-steps li::marker {
+  color: var(--strava);
+  font-weight: 700;
+}
+
+.info-steps b {
+  color: var(--ink2);
+}
+
+.info-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 0;
+  border-top: 1px solid #f1efeb;
+}
+
+.info-field:first-of-type {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.info-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted2);
+}
+
+.info-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.info-row .hint {
+  margin: 0;
+  flex: 1 1 100%;
+}
+
+.btn-outline.danger {
+  color: #b3261e;
+  border-color: #f0cfcb;
+}
+
+.btn-outline.danger:hover {
+  background: #fdf1f0;
+}
+
+.info-about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted2);
+}
+
+.info-about b {
+  color: var(--ink2);
+  font-size: 14px;
+}
+
+.info-about a {
+  color: var(--strava-dark);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.info-about a:hover {
+  text-decoration: underline;
+}
+
+.donate-box {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff8f4;
+  border: 1px solid #f7d5c2;
+}
+
+.mini-copy {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--strava-dark);
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .welcome-card {
+    padding: 17px;
+    border-radius: 18px;
+    gap: 10px;
+  }
+
+  .welcome-head h2 {
+    font-size: 18px;
+  }
+
+  .info-body {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}

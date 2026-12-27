@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "OriCal — Le gare di orienteering in Italia",
     short_name: "OriCal",
     description:
-      "Calendario facile delle gare FISO di orienteering: passate e future sulla mappa dell'Italia, con filtri e risultati.",
+      "Gare FISO di orienteering sulla mappa, profilo atleta e risultati. Funziona in locale sul telefono, anche senza campo.",
     id: "/",
     start_url: "/",
     scope: "/",

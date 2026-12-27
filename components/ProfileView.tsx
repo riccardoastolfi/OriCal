@@ -52,6 +52,7 @@ type Props = {
   onShowTrack: (id: string) => void;
   onExportData: () => void;
   onImportData: (raw: unknown) => boolean;
+  onOpenInfo: () => void;
 };
 
 const RESULTS_PAGE = 25;
@@ -86,6 +87,7 @@ export default function ProfileView({
   onShowTrack,
   onExportData,
   onImportData,
+  onOpenInfo,
 }: Props) {
   // ----- Profile data -----
   const [results, setResults] = useState<AthleteResult[] | null>(null);
@@ -337,6 +339,9 @@ export default function ProfileView({
             )}
             <button type="button" className="btn-ghost" onClick={onOpenSearch}>
               Cerca invece nei risultati di una gara
+            </button>
+            <button type="button" className="btn-ghost" onClick={onOpenInfo}>
+              ℹ Info, impostazioni e privacy
             </button>
           </div>
         </div>
@@ -693,6 +698,9 @@ export default function ProfileView({
                   dispositivo. Esportali per spostarli su un altro telefono o fare un backup.
                 </p>
                 <div className="settings-links">
+                  <button type="button" className="btn-primary" onClick={onOpenInfo}>
+                    ℹ Info, impostazioni e privacy
+                  </button>
                   <button type="button" className="btn-outline" onClick={onExportData}>
                     ⤓ Esporta dati
                   </button>

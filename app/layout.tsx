@@ -3,11 +3,12 @@ import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import "./strava.css";
 import "./feed.css";
+import "./info.css";
 
 export const metadata: Metadata = {
   title: "OriCal — Le gare di orienteering in Italia",
   description:
-    "Calendario facile delle gare FISO di orienteering: passate e future sulla mappa dell'Italia, con filtri e risultati.",
+    "Gare FISO di orienteering sulla mappa, profilo atleta e risultati. Funziona in locale sul telefono, anche senza campo.",
   applicationName: "OriCal",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

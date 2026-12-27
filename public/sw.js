@@ -1,5 +1,5 @@
 /* OriCal service worker: offline shell, tiles and results cache. */
-const CACHE = "orical-shell-v8";
+const CACHE = "orical-shell-v9";
 const TILE_CACHE = "orical-tiles-v1";
 const API_CACHE = "orical-api-v1";
 const MAX_TILES = 900;
