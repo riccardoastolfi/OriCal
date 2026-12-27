@@ -1057,6 +1057,15 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const isNationalRace = (r: Race) =>
     r.level === "3" || /coppa italia|campionato italiano/i.test(r.name);
 
+  const selectRaces = useCallback(
+    (ids: string[]) => {
+      const toAdd = ids.filter((id) => !favorites.includes(id));
+      if (toAdd.length > 0) setFavorites((prev) => [...new Set([...prev, ...toAdd])]);
+      showToast(toAdd.length > 0 ? `AGGIUNTE ${toAdd.length} GARE` : "GARE GIÀ SALVATE");
+    },
+    [favorites, showToast],
+  );
+
   const selectNationalRaces = useCallback(() => {
     const ids = races
       .filter((r) => r.date >= today && isNationalRace(r))
@@ -1856,6 +1865,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
           favorites={favorites}
           onToggleFavorite={toggleFavorite}
           onSelectNational={selectNationalRaces}
+          onSelectRaces={selectRaces}
           myAthlete={myAthlete}
           onClaimAthlete={() => {
             setProfileSetupOpen(false);
