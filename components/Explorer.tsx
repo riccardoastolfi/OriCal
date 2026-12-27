@@ -736,6 +736,14 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, saturday, sunday, today]);
 
+  // Next races matching the current filters, for the Home "Prossime gare" card.
+  const homeUpcoming = useMemo(() => {
+    const list = races.filter((r) => r.date >= today && matches(r, true));
+    list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
+    return list.slice(0, 4);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [races, searchIndex, query, disciplines, levels, year, month, organo, school, onlyResults, today]);
+
   const favoriteRaces = useMemo(() => {
     const list = races.filter((r) => favorites.includes(r.id));
     const byName = (a: Race, b: Race) => a.name.localeCompare(b.name, "it");
@@ -1259,6 +1267,8 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
           favoriteUpcoming={favoriteUpcoming}
           favoriteCount={favorites.length}
           weekendRaces={weekendRaces}
+          upcomingRaces={homeUpcoming}
+          raceById={raceById}
           saturday={saturday}
           sunday={sunday}
           favorites={favorites}

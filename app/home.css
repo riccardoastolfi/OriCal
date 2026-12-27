@@ -1,0 +1,263 @@
+/* ---------- Home: level summary, quick tiles, upcoming races, richer feed ---------- */
+
+.home-level {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+  width: 100%;
+  text-align: left;
+}
+
+.home-level-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.home-level-top b {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--strava-dark);
+  letter-spacing: -0.01em;
+}
+
+.home-level-top small {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--muted2);
+}
+
+.home-xp {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: #f1eeea;
+  overflow: hidden;
+}
+
+.home-xp-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--strava);
+  transition: width 0.4s ease;
+}
+
+.home-level-stats {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted2);
+}
+
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 11px 4px 9px;
+  border-radius: 16px;
+  background: #fff;
+  border: 1px solid var(--line, #ececec);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.home-tile:active {
+  transform: scale(0.96);
+  border-color: var(--strava);
+}
+
+.home-tile-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--strava-soft);
+  font-size: 19px;
+  line-height: 1;
+}
+
+.home-tile-badge {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--strava);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  border: 2px solid #fff;
+  box-sizing: content-box;
+}
+
+.home-tile-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink2);
+  letter-spacing: -0.01em;
+}
+
+.home-upcoming {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-race-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f1efeb;
+}
+
+.home-race-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.home-race-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.home-race-main .wp-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.home-race-main .wp-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink2);
+  line-height: 1.25;
+}
+
+.home-race-main .wp-meta {
+  font-size: 11.5px;
+  color: var(--muted2);
+}
+
+.home-upcoming-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--muted2);
+}
+
+.feed-filters {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+.feed-chip {
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #ececec);
+  background: #fff;
+  color: var(--muted2);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.feed-chip.active {
+  background: var(--strava-soft);
+  border-color: var(--strava);
+  color: var(--strava-dark);
+}
+
+.home-feed-row {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.feed-avatar {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--strava-soft);
+  color: var(--strava-dark);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.feed-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.feed-more {
+  margin-top: 10px;
+  width: 100%;
+  justify-content: center;
+}
+
+@media (max-width: 900px) {
+  .home-hello {
+    flex-wrap: wrap;
+  }
+
+  .home-hello-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .home-hello-go {
+    align-self: flex-start;
+  }
+
+  .home-tile {
+    padding: 10px 2px 8px;
+    border-radius: 14px;
+  }
+
+  .home-tile-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+    border-radius: 11px;
+  }
+
+  .home-tile-label {
+    font-size: 11px;
+  }
+}
