@@ -6,6 +6,7 @@ import "./feed.css";
 import "./info.css";
 import "./gamification.css";
 import "./home.css";
+import "./share.css";
 
 export const metadata: Metadata = {
   title: "OriCal — Le gare di orienteering in Italia",

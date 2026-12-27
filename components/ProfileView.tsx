@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Race } from "@/lib/types";
 import { dateParts, entriesInfo, formatDateShort, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
+import ShareCard from "./ShareCard";
 import { formatDistance, formatDuration, formatPace, parseGpx, type Activity } from "@/lib/gpx";
 import {
   athleteKey,
@@ -96,6 +97,7 @@ export default function ProfileView({
   const [savedId, setSavedId] = useState<string | null>(null);
   const savedTimer = useRef<number | null>(null);
   const [gpxMsg, setGpxMsg] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
   const gpxInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
@@ -505,6 +507,74 @@ export default function ProfileView({
                   ? `Ancora ${Math.max(0, stats.level.nextXp - stats.xp)} XP per il prossimo livello.`
                   : "Hai raggiunto il livello massimo!"}
               </p>
+              <div className="level-actions">
+                <img src="/gifs/compass.gif" alt="" width={30} height={30} className="level-gif" aria-hidden="true" />
+                <button type="button" className="btn-share-card" onClick={() => setShareOpen(true)}>
+                  ⤴ Condividi i tuoi numeri
+                </button>
+              </div>
+            </section>
+
+            {shareOpen && (
+              <ShareCard
+                athlete={athlete}
+                stats={stats}
+                initials={initials(athlete.name)}
+                badgesUnlocked={achievements.filter((a) => a.unlocked).length}
+                badgesTotal={achievements.length}
+                profileUrl={profileUrl(athlete)}
+                onShare={onShare}
+                onClose={() => setShareOpen(false)}
+              />
+            )}
+
+            <section className="card streak-card">
+              <div className="card-head">
+                <h3>Serie e record</h3>
+                <span className="card-note">stile Duolingo</span>
+              </div>
+              <div className="streak-hero">
+                <img src="/gifs/flame.gif" alt="" width={54} height={54} className="streak-gif" aria-hidden="true" />
+                <div className="streak-hero-text">
+                  <b>
+                    {stats.currentPodiumStreak > 0
+                      ? `${stats.currentPodiumStreak} ${stats.currentPodiumStreak === 1 ? "podio" : "podi"} di fila!`
+                      : stats.currentStreak > 0
+                        ? `${stats.currentStreak} ${stats.currentStreak === 1 ? "stagione" : "stagioni"} di fila`
+                        : "Inizia la serie"}
+                  </b>
+                  <small>
+                    {stats.currentPodiumStreak > 0
+                      ? "Serie attuale di gare consecutive a podio."
+                      : "La serie di podi parte dal prossimo podio."}
+                  </small>
+                </div>
+                {stats.wins > 0 && (
+                  <img src="/gifs/medal.gif" alt="" width={46} height={46} className="streak-medal" aria-hidden="true" />
+                )}
+              </div>
+              <div className="streak-grid">
+                <div className="streak-item">
+                  <span className="streak-num">{stats.bestPodiumStreak}</span>
+                  <span className="streak-label">Miglior serie di podi</span>
+                </div>
+                <div className="streak-item">
+                  <span className="streak-num">{stats.bestTop10Streak}</span>
+                  <span className="streak-label">Miglior serie Top 10</span>
+                </div>
+                <div className="streak-item">
+                  <span className="streak-num">{stats.bestMonthRecord ? stats.bestMonthRecord.count : 0}</span>
+                  <span className="streak-label">
+                    Record in un mese{stats.bestMonthRecord ? ` (${stats.bestMonthRecord.period})` : ""}
+                  </span>
+                </div>
+                <div className="streak-item">
+                  <span className="streak-num">{stats.firstYear ?? "—"}</span>
+                  <span className="streak-label">
+                    Esordio{stats.lastYear && stats.lastYear !== stats.firstYear ? ` · ultima ${stats.lastYear}` : ""}
+                  </span>
+                </div>
+              </div>
             </section>
 
             <section className="card">
@@ -546,6 +616,54 @@ export default function ProfileView({
                   <span className="crazy-label">Record gare in un anno</span>
                 </div>
               </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h3>Attributi OriCal</h3>
+                <span className="card-note">su 100</span>
+              </div>
+              <div className="attr-list">
+                {stats.attributes.map((a) => (
+                  <div className="attr-row" key={a.key}>
+                    <span className="attr-icon">{a.icon}</span>
+                    <span className="attr-label">{a.label}</span>
+                    <span className="attr-track">
+                      <span className="attr-fill" style={{ width: `${a.value}%` }} />
+                    </span>
+                    <span className="attr-val">{a.value}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="card">
+              <div className="card-head">
+                <h3>Prossimi traguardi</h3>
+                <span className="card-note">continua così</span>
+              </div>
+              {stats.nextGoals.length === 0 ? (
+                <p className="hint">Hai sbloccato tutti i traguardi! 🎉</p>
+              ) : (
+                <div className="goal-progress-list">
+                  {stats.nextGoals.map((g) => (
+                    <div className="goal-prog" key={g.title}>
+                      <span className="goal-prog-icon">{g.icon}</span>
+                      <span className="goal-prog-body">
+                        <span className="goal-prog-top">
+                          <b>{g.title}</b>
+                          <small>
+                            {g.current}/{g.target}
+                          </small>
+                        </span>
+                        <span className="goal-prog-track">
+                          <span className="goal-prog-fill" style={{ width: `${g.progress}%` }} />
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             <section className="card">
@@ -642,6 +760,49 @@ export default function ProfileView({
               </section>
             )}
 
+            {stats.heatmap.length > 0 && (
+              <section className="card">
+                <div className="card-head">
+                  <h3>Mappa delle stagioni</h3>
+                  <span className="card-note">gare per mese</span>
+                </div>
+                {(() => {
+                  const names = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+                  const maxCell = Math.max(1, ...stats.heatmap.flatMap((y) => y.months));
+                  const levelOf = (count: number) => {
+                    if (count <= 0) return 0;
+                    return Math.max(1, Math.min(4, Math.ceil((count / maxCell) * 4)));
+                  };
+                  return (
+                    <div className="heatmap-wrap">
+                      <div className="heatmap-months" aria-hidden="true">
+                        {names.map((n) => (
+                          <span key={n}>{n}</span>
+                        ))}
+                      </div>
+                      <div className="heatmap-cols">
+                        {stats.heatmap.map((y) => (
+                          <div className="heatmap-col" key={y.year}>
+                            <div className="heatmap-cells">
+                              {y.months.map((count, i) => (
+                                <span
+                                  key={names[i]}
+                                  className={`hm-cell hm-${levelOf(count)}`}
+                                  title={`${names[i]} ${y.year}: ${count} ${count === 1 ? "gara" : "gare"}`}
+                                />
+                              ))}
+                            </div>
+                            <span className="heatmap-year">{y.year.slice(2)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+                <p className="hint">Più arancione = più gare in quel mese.</p>
+              </section>
+            )}
+
             {stats.years.length > 0 && (
               <section className="card">
                 <div className="card-head">
@@ -666,11 +827,13 @@ export default function ProfileView({
                     </div>
                   ))}
                 </div>
-                {stats.disciplines.length > 0 && (
+                {stats.disciplineStats.length > 0 && (
                   <div className="disc-row">
-                    {stats.disciplines.map((d) => (
+                    {stats.disciplineStats.map((d) => (
                       <span className="chip" key={d.name}>
-                        {d.name} · {d.count}
+                        {d.name} · {d.races} gare
+                        {d.podiums > 0 ? ` · ${d.podiums} podi` : ""}
+                        {d.wins > 0 ? ` · ${d.wins} vittorie` : ""}
                       </span>
                     ))}
                   </div>

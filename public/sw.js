@@ -1,5 +1,5 @@
 /* OriCal service worker: offline shell, tiles and results cache. */
-const CACHE = "orical-shell-v12";
+const CACHE = "orical-shell-v13";
 const TILE_CACHE = "orical-tiles-v1";
 const API_CACHE = "orical-api-v1";
 const MAX_TILES = 900;
@@ -10,6 +10,10 @@ const CORE = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
+  "/gifs/compass.gif",
+  "/gifs/flame.gif",
+  "/gifs/medal.gif",
+  "/gifs/confetti.gif",
 ];
 
 self.addEventListener("install", (event) => {

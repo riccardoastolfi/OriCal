@@ -1,6 +1,6 @@
 /** App info, donation details and a small clipboard helper. */
 
-export const APP_VERSION = "1.4.0";
+export const APP_VERSION = "1.5.0";
 export const APP_AUTHOR = "Riccardo Astolfi";
 export const CONTACT_EMAIL = "riccardo.astolfi@gmail.com";
 export const PAYPAL_EMAIL = "riccardo.astolfi@gmail.com";
@@ -12,6 +12,7 @@ export const SATISPAY_DISPLAY = "+39 351 501 9154";
 export const GITHUB_URL = "https://github.com/riccardoastolfi/OriCal";
 
 export const RELEASE_NOTES: string[] = [
+  "1.5.0 — Card da condividere (immagine, download e testo), animazioni GIF, serie e record, attributi, prossimi traguardi e mappa delle stagioni nel profilo.",
   "1.4.0 — Home riorganizzata (livello, scorciatoie, prossime gare, feed) e link per segnalare modifiche e suggerimenti.",
   "1.3.0 — Livello, XP, statistiche della carriera e nuovi obiettivi nel profilo; link PayPal.Me e Satispay.",
   "1.2.0 — Informazioni, impostazioni e privacy; funziona in locale anche senza campo.",

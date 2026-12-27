@@ -38,6 +38,12 @@ export type AthleteLevel = {
   progress: number; // 0..100 toward the next level
 };
 
+export type DisciplineStat = { name: string; races: number; podiums: number; wins: number };
+
+export type OriCalAttribute = { key: string; icon: string; label: string; value: number };
+
+export type NextGoal = { icon: string; title: string; current: number; target: number; progress: number };
+
 export type AthleteStats = {
   total: number;
   wins: number;
@@ -48,12 +54,17 @@ export type AthleteStats = {
   years: { year: string; count: number }[];
   bestYear: { year: string; count: number } | null;
   top10: number;
+  top10Rate: number;
   podiumRate: number;
   winRate: number;
   bestPos: number | null;
   avgPos: number | null;
   bestStreak: number;
   currentStreak: number;
+  bestPodiumStreak: number;
+  currentPodiumStreak: number;
+  bestTop10Streak: number;
+  bestMonthRecord: { period: string; count: number } | null;
   months: number[]; // 12 counts, January..December
   favoriteMonth: RankedCount | null;
   regions: RankedCount[];
@@ -61,6 +72,12 @@ export type AthleteStats = {
   favoriteProvince: RankedCount | null;
   classes: RankedCount[];
   favoriteClass: RankedCount | null;
+  firstYear: string | null;
+  lastYear: string | null;
+  disciplineStats: DisciplineStat[];
+  heatmap: { year: string; months: number[] }[];
+  attributes: OriCalAttribute[];
+  nextGoals: NextGoal[];
   xp: number;
   level: AthleteLevel;
 };
@@ -335,28 +352,71 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
   const classes = new Map<string, number>();
   const clubs = new Set<string>();
   const months = new Array<number>(12).fill(0);
+  const yearMonths = new Map<string, number[]>();
+  const yearMonthCounts = new Map<string, number>();
+  const discStats = new Map<string, DisciplineStat>();
+  const ranked: { date: string; pos: number }[] = [];
   for (const r of results) {
     const n = Number(r.pos);
-    if (r.pos && Number.isInteger(n) && n >= 1) {
-      if (n === 1) wins += 1;
-      if (n <= 3) podiums += 1;
-      if (n <= 10) top10 += 1;
-      posSum += n;
+    const rankedPos = r.pos && Number.isInteger(n) && n >= 1 ? n : null;
+    if (rankedPos != null) {
+      if (rankedPos === 1) wins += 1;
+      if (rankedPos <= 3) podiums += 1;
+      if (rankedPos <= 10) top10 += 1;
+      posSum += rankedPos;
       posCount += 1;
-      if (bestPos == null || n < bestPos) bestPos = n;
+      if (bestPos == null || rankedPos < bestPos) bestPos = rankedPos;
     }
     if (r.club) clubs.add(norm(r.club));
     bump(classes, r.cls);
     const race = raceById.get(r.raceId);
     if (!race) continue;
+    if (rankedPos != null) ranked.push({ date: race.date, pos: rankedPos });
     const year = race.date.slice(0, 4);
     years.set(year, (years.get(year) ?? 0) + 1);
     const month = Number(race.date.slice(5, 7));
-    if (month >= 1 && month <= 12) months[month - 1] += 1;
+    if (month >= 1 && month <= 12) {
+      months[month - 1] += 1;
+      let arr = yearMonths.get(year);
+      if (!arr) {
+        arr = new Array<number>(12).fill(0);
+        yearMonths.set(year, arr);
+      }
+      arr[month - 1] += 1;
+      const ym = `${SHORT_MONTHS[month - 1]} ${year}`;
+      yearMonthCounts.set(ym, (yearMonthCounts.get(ym) ?? 0) + 1);
+    }
     const disc = race.disciplines[0] || "C-O";
     disciplines.set(disc, (disciplines.get(disc) ?? 0) + 1);
+    const ds = discStats.get(disc) ?? { name: disc, races: 0, podiums: 0, wins: 0 };
+    ds.races += 1;
+    if (rankedPos != null) {
+      if (rankedPos <= 3) ds.podiums += 1;
+      if (rankedPos === 1) ds.wins += 1;
+    }
+    discStats.set(disc, ds);
     bump(regions, race.region);
     bump(provinces, race.province);
+  }
+
+  // Streaks in chronological order (only results with a numeric position).
+  ranked.sort((a, b) => a.date.localeCompare(b.date));
+  let bestPodiumStreak = 0;
+  let bestTop10Streak = 0;
+  let runPodium = 0;
+  let runTop10 = 0;
+  let currentPodiumStreak = 0;
+  for (const item of ranked) {
+    runPodium = item.pos <= 3 ? runPodium + 1 : 0;
+    runTop10 = item.pos <= 10 ? runTop10 + 1 : 0;
+    if (runPodium > bestPodiumStreak) bestPodiumStreak = runPodium;
+    if (runTop10 > bestTop10Streak) bestTop10Streak = runTop10;
+  }
+  for (let i = ranked.length - 1; i >= 0 && ranked[i].pos <= 3; i--) currentPodiumStreak += 1;
+
+  let bestMonthRecord: { period: string; count: number } | null = null;
+  for (const [period, count] of yearMonthCounts) {
+    if (bestMonthRecord == null || count > bestMonthRecord.count) bestMonthRecord = { period, count };
   }
   const yearList = Array.from(years.entries())
     .map(([year, count]) => ({ year, count }))
@@ -388,6 +448,43 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
     .map((count, i) => ({ name: SHORT_MONTHS[i], count }))
     .filter((m) => m.count > 0)
     .sort((a, b) => b.count - a.count);
+  const top10Rate = total > 0 ? Math.round((top10 / total) * 100) : 0;
+  const disciplineStats = Array.from(discStats.values()).sort((a, b) => b.races - a.races);
+  const heatmap = yearList.map((y) => ({ year: y.year, months: yearMonths.get(y.year) ?? new Array<number>(12).fill(0) }));
+
+  const clamp100 = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
+  const attributes: OriCalAttribute[] = [
+    { key: "power", icon: "⚡", label: "Potenza", value: clamp100(wins * 8 + (total > 0 ? (wins / total) * 100 : 0) * 0.8) },
+    { key: "podium", icon: "🥉", label: "Podio", value: clamp100(podiums * 4 + (total > 0 ? (podiums / total) * 100 : 0) * 0.4) },
+    { key: "consistency", icon: "🎯", label: "Costanza", value: clamp100(top10Rate) },
+    { key: "experience", icon: "🧭", label: "Esperienza", value: clamp100(total * 1.5) },
+    { key: "adventure", icon: "🗺️", label: "Avventura", value: clamp100(regions.size * 20) },
+    { key: "loyalty", icon: "🔥", label: "Fedeltà", value: clamp100(yearList.length * 12) },
+  ];
+
+  // Duolingo-style next milestones: closest unlocked-next goals first.
+  const goalCandidates: NextGoal[] = [];
+  const addGoal = (icon: string, title: string, current: number, target: number) => {
+    if (current < target) {
+      goalCandidates.push({ icon, title, current, target, progress: Math.round((current / target) * 100) });
+    }
+  };
+  addGoal("🏁", "10 gare", total, 10);
+  addGoal("🏁", "50 gare", total, 50);
+  addGoal("⭐", "100 gare", total, 100);
+  addGoal("🥉", "Primo podio", podiums, 1);
+  addGoal("🥉", "5 podi", podiums, 5);
+  addGoal("👑", "10 podi", podiums, 10);
+  addGoal("🏆", "Prima vittoria", wins, 1);
+  addGoal("⚡", "5 vittorie", wins, 5);
+  addGoal("🎯", "10 Top 10", top10, 10);
+  addGoal("📅", "5 stagioni", yearList.length, 5);
+  addGoal("🗓️", "10 stagioni", yearList.length, 10);
+  addGoal("🔥", "3 stagioni di fila", bestStreak, 3);
+  addGoal("🧭", "3 discipline", discList.length, 3);
+  addGoal("🗺️", "5 regioni", regions.size, 5);
+  addGoal("📆", "6 mesi dell'anno", months.filter((c) => c > 0).length, 6);
+  const nextGoals = goalCandidates.sort((a, b) => b.progress - a.progress || a.target - b.target).slice(0, 4);
 
   const xp = total * 10 + top10 * 15 + podiums * 25 + wins * 50 + yearList.length * 20 + discList.length * 50 + regions.size * 20;
   let tier = 0;
@@ -415,12 +512,17 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
     years: yearList,
     bestYear,
     top10,
+    top10Rate,
     podiumRate: total > 0 ? Math.round((podiums / total) * 100) : 0,
     winRate: total > 0 ? Math.round((wins / total) * 100) : 0,
     bestPos,
     avgPos: posCount > 0 ? Math.round((posSum / posCount) * 10) / 10 : null,
     bestStreak,
     currentStreak,
+    bestPodiumStreak,
+    currentPodiumStreak,
+    bestTop10Streak,
+    bestMonthRecord,
     months,
     favoriteMonth: monthList[0] ?? null,
     regions: regionList,
@@ -428,6 +530,12 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
     favoriteProvince: topCounts(provinces, 1)[0] ?? null,
     classes: classList,
     favoriteClass: classList[0] ?? null,
+    firstYear: yearList[0]?.year ?? null,
+    lastYear: yearList[yearList.length - 1]?.year ?? null,
+    disciplineStats,
+    heatmap,
+    attributes,
+    nextGoals,
     xp,
     level,
   };
