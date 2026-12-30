@@ -15,12 +15,12 @@ Installabile come app (PWA).
 - **Condivisione stile Strava**: card 1080×1350 in tre temi (Arancione, Notte, Bosco) con livello e numeri principali, pronta da condividere come immagine (Web Share o download PNG) o come testo.
 - Barra in basso con cinque sezioni: **Home**, **Mappa**, **Gare**, **Società** e **Tu**.
 - **Home**: saluto con il tuo profilo, prossima gara salvata, gare del fine settimana e attività degli atleti e società che segui.
-- **Profilo atleta** (tab Tu): scegli il tuo nome tra tutti i risultati FISO. L'app mostra gare, podi, vittorie, stagioni, grafico gare per anno, discipline, obiettivi sbloccati e storico dei risultati. Il profilo resta sul dispositivo.
+- **Profilo atleta** (tab Tu): scegli il tuo nome tra tutti i risultati FISO. L'app mostra gare, podi, vittorie, stagioni, grafico gare per anno, discipline, obiettivi sbloccati, storico dei risultati e storia delle società: le gare con lo stesso nome restano unite anche quando cambi società. Il profilo resta sul dispositivo.
 - **Società** (tab Società): cerca una società, vedi numero di atleti, risultati, podi, classifica interna e ultimi risultati. Puoi seguire la società e i singoli atleti. C'è anche la **classifica stagionale** di società e atleti (podi, vittorie, risultati), aggiornata ogni notte.
 - **Attività**: feed dei risultati recenti degli atleti e delle società che segui, in Home. L'app avvisa quando compare un nuovo risultato.
 - **Gara obiettivo** (◎ nella scheda gara): in Home mostra countdown, iscrizioni e gare di avvicinamento della stessa disciplina nei 60 giorni prima.
 - **Attività GPS**: nel profilo puoi importare file GPX (orologio o telefono), vedere distanza, tempo, passo e dislivello, collegarli a una gara salvata e vedere la traccia sulla mappa.
-- **Backup e trasferimento**: nel profilo esporti e importi i tuoi dati (profilo, gare salvate, società seguite, obiettivi, tracce GPX) come file JSON.
+- **Backup e trasferimento**: nel profilo esporti e importi i tuoi dati (profilo, gare salvate, società seguite, obiettivi, tracce GPX, impostazioni e questionario Profilo e obiettivi) come file JSON. All'importazione l'app mostra un riepilogo e chiede se unire i dati o sostituirli.
 - **Aggiornamento feed FISO**: la data e l'ora dell'ultimo aggiornamento sono in alto nella barra del titolo e in cima alla Home.
 - **Condivisione**: link al profilo atleta, alla società e a una singola gara o risultato (con testo pronto per chat e social).
 - **Percorso su Livelox**: dalla scheda gara con risultati, link alla ricerca Livelox per le scelte di rotta.
@@ -41,7 +41,7 @@ Installabile come app (PWA).
 - **⌕ ATLETI**: cerca un cognome o una società in tutti i risultati FISO pubblicati.
 - **➤ Naviga**: apre Google Maps con il percorso fino al luogo della gara.
 - Pulsante **GIOCA: CONTROL-31** con il link a https://control-31.vercel.app/.
-- **App installabile e offline**: manifest, icone pixel art, service worker che salva pagina, risultati già visti e riquadri della mappa (tile OpenStreetMap, inclusi quelli intorno alle gare salvate); il pulsante "INSTALLA APP" compare quando il browser lo permette (su iPhone/iPad mostra le istruzioni).
+- **App installabile e offline**: manifest, icone pixel art, service worker che salva pagina, risultati delle gare salvate (scaricati in anticipo) e riquadri della mappa (tile OpenStreetMap) su più livelli di zoom intorno alle gare salvate; nella Mappa il pulsante "Scarica zona offline" salva l'area visibile (zoom attuale e due livelli in più, fino a 16). Il pulsante Aggiorna non cancella le tile salvate. Il pulsante "INSTALLA APP" compare quando il browser lo permette (su iPhone/iPad mostra le istruzioni).
 - **Aggiornamento giornaliero**: il client si aggiorna alle 00:00 (ora locale) e il workflow GitHub Actions rigenera `data/races.json` ogni notte alle 00:00 italiane; ogni push su `main` fa ricostruire Vercel. Il pulsante **↻ AGGIORNA** svuota la cache, riscarica la pagina e aggiorna i dati a mano.
 
 ## Stack
@@ -101,6 +101,16 @@ Per rigenerare le icone: `npm run icons`.
 npm run build
 npm start
 ```
+
+## Test e controlli
+
+```bash
+npm run typecheck   # controllo dei tipi TypeScript
+npm test            # test Vitest delle funzioni in lib/ (statistiche, .ics, risultati FISO, GPX)
+npm run build
+```
+
+Ogni push esegue typecheck, test e build con GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Deploy
 

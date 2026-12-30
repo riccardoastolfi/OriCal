@@ -1,6 +1,9 @@
 /** App info, donation details and a small clipboard helper. */
 
-export const APP_VERSION = "1.9.1";
+import pkg from "../package.json";
+
+/** Single source of truth for the version shown in the app. */
+export const APP_VERSION: string = pkg.version;
 export const APP_AUTHOR = "Riccardo Astolfi";
 export const CONTACT_EMAIL = "riccardo.astolfi@gmail.com";
 export const PAYPAL_EMAIL = "riccardo.astolfi@gmail.com";

@@ -2,7 +2,7 @@
 const CACHE = "orical-shell-v16";
 const TILE_CACHE = "orical-tiles-v1";
 const API_CACHE = "orical-api-v1";
-const MAX_TILES = 900;
+const MAX_TILES = 1800;
 const CORE = [
   "/",
   "/manifest.webmanifest",
@@ -43,8 +43,12 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data === "SKIP_WAITING") self.skipWaiting();
   if (event.data === "CLEAR_CACHES") {
+    // Keep the tile cache: saved maps must survive the "Aggiorna" button.
     event.waitUntil(
-      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).then(() => self.skipWaiting()),
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.filter((k) => k !== TILE_CACHE).map((k) => caches.delete(k))))
+        .then(() => self.skipWaiting()),
     );
   }
 });

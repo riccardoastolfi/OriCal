@@ -14,7 +14,9 @@ export type AthleteResult = {
   time: string;
 };
 
-export type AthleteCandidate = AthleteIdentity & { count: number; latestRaceId: string };
+export type AthleteCandidate = AthleteIdentity & { count: number; latestRaceId: string; clubs: number };
+
+export type ClubHistoryEntry = { club: string; count: number; firstYear: string | null; lastYear: string | null };
 
 export type ClubGroup = { club: string; rows: AthleteResult[] };
 
@@ -50,6 +52,7 @@ export type AthleteStats = {
   podiums: number;
   seasons: number;
   clubs: number;
+  clubHistory: ClubHistoryEntry[];
   disciplines: { name: string; count: number }[];
   years: { year: string; count: number }[];
   bestYear: { year: string; count: number } | null;
@@ -129,9 +132,10 @@ export function athleteKey(name: string, club: string) {
   return `${norm(name)}|${norm(club)}`;
 }
 
+/** Athlete identity is the name: history is merged across clubs. */
 export function sameAthlete(a: AthleteIdentity | null | undefined, b: AthleteIdentity | null | undefined) {
   if (!a || !b) return false;
-  return athleteKey(a.name, a.club) === athleteKey(b.name, b.club);
+  return norm(a.name) === norm(b.name);
 }
 
 /** Shard letter used by the index builder: first letter of the athlete name (surname first). */
@@ -215,19 +219,17 @@ export function sortResultsByDate(results: AthleteResult[], raceById: Map<string
   );
 }
 
-/** All published results of one athlete (exact name + club). */
-export async function getAthleteResults(name: string, club: string): Promise<AthleteResult[] | null> {
+/** All published results of one athlete, merged by name across every club. */
+export async function getAthleteResults(name: string): Promise<AthleteResult[] | null> {
   const shards = await loadByLetters("ath", [athleteInitial(name)]);
   if (!shards) return null;
   const nName = norm(name);
-  const nClub = norm(club);
   const out: AthleteResult[] = [];
   const seen = new Set<string>();
   for (const shard of shards) {
     if (!shard) continue;
     for (const row of shard) {
       if (norm(row[3]) !== nName) continue;
-      if (nClub && norm(row[4]) !== nClub) continue;
       const k = rowKey(row);
       if (seen.has(k)) continue;
       seen.add(k);
@@ -237,8 +239,14 @@ export async function getAthleteResults(name: string, club: string): Promise<Ath
   return out;
 }
 
-/** Candidate athletes for a name query, aggregated by name + club. */
-export async function searchAthletes(query: string): Promise<AthleteCandidate[] | null> {
+/**
+ * Candidate athletes for a name query, aggregated by name (all clubs).
+ * When race dates are available, the listed club is the most recent one.
+ */
+export async function searchAthletes(
+  query: string,
+  raceById?: Map<string, Race>,
+): Promise<AthleteCandidate[] | null> {
   const nq = norm(query);
   if (nq.length < 3) return [];
   const letters = shardLetters(nq);
@@ -246,19 +254,45 @@ export async function searchAthletes(query: string): Promise<AthleteCandidate[] 
   const shards = await loadByLetters("ath", letters);
   if (!shards) return null;
   const tokens = nq.split(" ").filter(Boolean);
-  const groups = new Map<string, { name: string; club: string; count: number; latestRaceId: string }>();
+  const groups = new Map<
+    string,
+    { name: string; club: string; clubs: Set<string>; count: number; latestRaceId: string; latestDate: string }
+  >();
   for (const shard of shards) {
     if (!shard) continue;
     for (const row of shard) {
       const text = norm(row[3]);
       if (!tokens.every((t) => text.includes(t))) continue;
-      const key = athleteKey(row[3], row[4]);
+      const key = norm(row[3]);
+      const date = raceById?.get(row[0])?.date ?? "";
       const g = groups.get(key);
-      if (g) g.count += 1;
-      else groups.set(key, { name: row[3], club: row[4], count: 1, latestRaceId: row[0] });
+      if (g) {
+        g.count += 1;
+        g.clubs.add(norm(row[4]));
+        if (date > g.latestDate) {
+          g.latestDate = date;
+          g.latestRaceId = row[0];
+          g.club = row[4];
+        }
+      } else {
+        groups.set(key, {
+          name: row[3],
+          club: row[4],
+          clubs: new Set([norm(row[4])]),
+          count: 1,
+          latestRaceId: row[0],
+          latestDate: date,
+        });
+      }
     }
   }
-  const list = Array.from(groups.values());
+  const list: AthleteCandidate[] = Array.from(groups.values()).map((g) => ({
+    name: g.name,
+    club: g.club,
+    clubs: g.clubs.size,
+    count: g.count,
+    latestRaceId: g.latestRaceId,
+  }));
   list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "it"));
   return list.slice(0, 80);
 }
@@ -322,7 +356,7 @@ export async function getFeed(
       items.push({ ...r, race });
     }
   };
-  const athleteJobs = athletes.map((a) => getAthleteResults(a.name, a.club));
+  const athleteJobs = athletes.map((a) => getAthleteResults(a.name));
   const clubJobs = clubs.map((c) => getClubGroups(c));
   const [athleteRows, clubGroups] = await Promise.all([Promise.all(athleteJobs), Promise.all(clubJobs)]);
   for (const rows of athleteRows) add(rows);
@@ -351,6 +385,7 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
   const provinces = new Map<string, number>();
   const classes = new Map<string, number>();
   const clubs = new Set<string>();
+  const clubStats = new Map<string, ClubHistoryEntry>();
   const months = new Array<number>(12).fill(0);
   const yearMonths = new Map<string, number[]>();
   const yearMonthCounts = new Map<string, number>();
@@ -367,12 +402,28 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
       posCount += 1;
       if (bestPos == null || rankedPos < bestPos) bestPos = rankedPos;
     }
-    if (r.club) clubs.add(norm(r.club));
+    if (r.club) {
+      const ck = norm(r.club);
+      clubs.add(ck);
+      const entry = clubStats.get(ck) ?? { club: r.club.trim(), count: 0, firstYear: null, lastYear: null };
+      entry.count += 1;
+      clubStats.set(ck, entry);
+    }
     bump(classes, r.cls);
     const race = raceById.get(r.raceId);
     if (!race) continue;
     if (rankedPos != null) ranked.push({ date: race.date, pos: rankedPos });
     const year = race.date.slice(0, 4);
+    if (r.club) {
+      const entry = clubStats.get(norm(r.club));
+      if (entry) {
+        if (entry.firstYear == null || year < entry.firstYear) entry.firstYear = year;
+        if (entry.lastYear == null || year >= entry.lastYear) {
+          entry.lastYear = year;
+          entry.club = r.club.trim();
+        }
+      }
+    }
     years.set(year, (years.get(year) ?? 0) + 1);
     const month = Number(race.date.slice(5, 7));
     if (month >= 1 && month <= 12) {
@@ -451,6 +502,12 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
   const top10Rate = total > 0 ? Math.round((top10 / total) * 100) : 0;
   const disciplineStats = Array.from(discStats.values()).sort((a, b) => b.races - a.races);
   const heatmap = yearList.map((y) => ({ year: y.year, months: yearMonths.get(y.year) ?? new Array<number>(12).fill(0) }));
+  const clubHistory: ClubHistoryEntry[] = Array.from(clubStats.values()).sort(
+    (a, b) =>
+      (b.lastYear ?? "").localeCompare(a.lastYear ?? "") ||
+      b.count - a.count ||
+      a.club.localeCompare(b.club, "it"),
+  );
 
   const clamp100 = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
   const attributes: OriCalAttribute[] = [
@@ -508,6 +565,7 @@ export function computeStats(results: AthleteResult[], raceById: Map<string, Rac
     podiums,
     seasons: years.size,
     clubs: clubs.size,
+    clubHistory,
     disciplines: discList,
     years: yearList,
     bestYear,

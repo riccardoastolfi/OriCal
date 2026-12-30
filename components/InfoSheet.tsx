@@ -30,6 +30,8 @@ type Props = {
   onInstall: () => void;
   onOpenWelcome: () => void;
   onResetData: () => void;
+  onOpenProfileSetup: () => void;
+  profileSummary?: string | null;
 };
 
 export default function InfoSheet({
@@ -43,6 +45,8 @@ export default function InfoSheet({
   onInstall,
   onOpenWelcome,
   onResetData,
+  onOpenProfileSetup,
+  profileSummary,
 }: Props) {
   const [copied, setCopied] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -104,7 +108,10 @@ export default function InfoSheet({
             </div>
             <ul className="info-list">
               <li>Profilo, gare salvate, obiettivi, società seguite e tracce GPX restano sul tuo telefono.</li>
-              <li>La mappa, le gare, i risultati già aperti, le classifiche e le ricerche già fatte restano disponibili offline.</li>
+              <li>
+                La mappa (con più livelli di zoom intorno alle gare salvate e con “Scarica zona offline”), le gare,
+                i risultati delle gare salvate, le classifiche e le ricerche già fatte restano disponibili offline.
+              </li>
               <li>Nessun account e nessun server: non devi registrarti e i tuoi dati non partono dal dispositivo.</li>
               <li>Quando torni online, l&apos;app aggiorna i dati FISO. Il backup JSON serve per spostare i dati su un altro telefono.</li>
             </ul>
@@ -136,6 +143,20 @@ export default function InfoSheet({
                     {label}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            <div className="info-field">
+              <span className="info-label">Profilo e obiettivi</span>
+              <div className="info-row">
+                <button type="button" className="btn-outline" onClick={onOpenProfileSetup}>
+                  Apri questionario
+                </button>
+                <span className="hint">
+                  {profileSummary
+                    ? `Preferenze attive: ${profileSummary}. Mappa e Home seguono queste scelte.`
+                    : "Compila il questionario per filtrare mappa e Home in base alle tue preferenze."}
+                </span>
               </div>
             </div>
 

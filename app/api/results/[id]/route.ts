@@ -1,6 +1,10 @@
 import { parseTxtResults } from "@/lib/results";
+import { APP_VERSION } from "@/lib/info";
 
 export const revalidate = 86400;
+
+// Do not let a slow FISO response block the serverless function.
+const FISO_TIMEOUT_MS = 8000;
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -10,8 +14,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   try {
     const res = await fetch(`https://www.fiso.it/txt-risultati-gara/${id}`, {
-      headers: { "User-Agent": "OriCal/1.0 (+https://github.com/riccardoastolfi/OriCal)" },
+      headers: { "User-Agent": `OriCal/${APP_VERSION} (+https://github.com/riccardoastolfi/OriCal)` },
       next: { revalidate: 86400 },
+      signal: AbortSignal.timeout(FISO_TIMEOUT_MS),
     });
     const buf = await res.arrayBuffer();
     const text = new TextDecoder("windows-1252").decode(buf);
@@ -22,7 +27,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     return Response.json(parsed, {
       headers: { "Cache-Control": "public, s-maxage=86400, stale-while-revalidate=604800" },
     });
-  } catch {
-    return Response.json({ available: false, classes: [], total: 0, error: "fetch_failed" }, { status: 502 });
+  } catch (err) {
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    return Response.json(
+      { available: false, classes: [], total: 0, error: timedOut ? "timeout" : "fetch_failed" },
+      { status: 502 },
+    );
   }
 }

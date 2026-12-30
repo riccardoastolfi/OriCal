@@ -142,6 +142,16 @@ export function formatFeedUpdate(iso: string | null | undefined) {
   }
 }
 
+/** Escape text before putting it inside HTML (map tooltips built by Leaflet). */
+export function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function normalizeText(s: string) {
   return s
     .normalize("NFD")

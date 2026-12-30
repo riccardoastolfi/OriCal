@@ -4,36 +4,22 @@ import { useEffect, useMemo, useState } from "react";
 import type { Race } from "@/lib/types";
 import { DISCIPLINES, formatDateShort, ORGANI } from "@/lib/format";
 import type { AthleteIdentity } from "@/lib/athlete";
-
-type Scope = "national" | "region" | "nearby" | "all";
-type Distance = "all" | "long" | "middle" | "sprint";
-type RaceType = "all" | "individual" | "relay";
-type SchoolMode = "tutte" | "escludi" | "solo";
-type Objective = "podio" | "tecnica" | "partecipare" | "divertirsi";
-
-type ProfilePrefs = {
-  scope: Scope;
-  region: string;
-  discipline: string;
-  distance: Distance;
-  raceType: RaceType;
-  level: string;
-  school: SchoolMode;
-  objective: Objective;
-};
-
-const STORAGE_KEY = "orical-profile-setup-v1";
-
-const DEFAULT_PREFS: ProfilePrefs = {
-  scope: "all",
-  region: "",
-  discipline: "Tutte",
-  distance: "all",
-  raceType: "all",
-  level: "all",
-  school: "tutte",
-  objective: "partecipare",
-};
+import {
+  DEFAULT_PROFILE_PREFS,
+  PROVINCE_NAMES,
+  isNationalRace,
+  loadProfilePrefs,
+  matchesProfile,
+  matchesProfileScope,
+  provinceCenter,
+  saveProfilePrefs,
+  type ProfileDistance as Distance,
+  type ProfileObjective as Objective,
+  type ProfilePrefs,
+  type ProfileRaceType as RaceType,
+  type ProfileSchool as SchoolMode,
+  type ProfileScope as Scope,
+} from "@/lib/profile";
 
 type Props = {
   open: boolean;
@@ -47,53 +33,16 @@ type Props = {
   myAthlete: AthleteIdentity | null;
   onClaimAthlete: () => void;
   onOpenRace: (id: string) => void;
+  onSaved: (prefs: ProfilePrefs) => void;
 };
-
-function isNational(r: Race): boolean {
-  if (r.level === "3") return true;
-  const n = r.name.toLowerCase();
-  return n.includes("coppa italia") || n.includes("campionato italiano");
-}
-
-function matchesDistance(r: Race, d: Distance): boolean {
-  if (d === "all") return true;
-  const n = r.name.toLowerCase();
-  if (d === "long") return n.includes("long");
-  if (d === "middle") return n.includes("middle");
-  if (d === "sprint") return n.includes("sprint");
-  return true;
-}
-
-function loadPrefs(): ProfilePrefs {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const p = JSON.parse(raw) as Partial<ProfilePrefs>;
-      if (typeof p.scope === "string") {
-        return {
-          scope: (["national", "region", "nearby", "all"].includes(p.scope) ? p.scope : "all") as Scope,
-          region: typeof p.region === "string" ? p.region : "",
-          discipline: typeof p.discipline === "string" ? p.discipline : "Tutte",
-          distance: (["all", "long", "middle", "sprint"].includes(p.distance as string) ? p.distance : "all") as Distance,
-          raceType: (["all", "individual", "relay"].includes(p.raceType as string) ? p.raceType : "all") as RaceType,
-          level: typeof p.level === "string" ? p.level : "all",
-          school: (["tutte", "escludi", "solo"].includes(p.school as string) ? p.school : "tutte") as SchoolMode,
-          objective: (["podio", "tecnica", "partecipare", "divertirsi"].includes(p.objective as string) ? p.objective : "partecipare") as Objective,
-        };
-      }
-    }
-  } catch {
-    /* ignore */
-  }
-  return { ...DEFAULT_PREFS };
-}
 
 function profileLabel(p: ProfilePrefs): { title: string; badge: string; desc: string } {
   if (p.raceType === "relay") return { title: "Staffettista", badge: "🤝", desc: "Lavoro di squadra e staffette" };
   if (p.distance === "long") return { title: "Fondista", badge: "🏃", desc: "Lunghe distanze" };
   if (p.distance === "sprint") return { title: "Sprinter", badge: "⚡", desc: "Velocità e tecnica" };
   if (p.scope === "national") return { title: "Competitore nazionale", badge: "🇮🇹", desc: "Gare di alto livello in tutta Italia" };
-  if (p.scope === "region" || p.scope === "nearby") return { title: "Esploratore locale", badge: "🗺️", desc: "Gare vicino a casa" };
+  if (p.scope === "nearby") return { title: "Esploratore locale", badge: "🗺️", desc: "Gare vicino a casa" };
+  if (p.scope === "region") return { title: "Esploratore locale", badge: "🗺️", desc: "Gare nella mia regione" };
   return { title: "Polivalente", badge: "🧭", desc: "Un po' di tutto" };
 }
 
@@ -120,61 +69,58 @@ export default function ProfileSetup({
   myAthlete,
   onClaimAthlete,
   onOpenRace,
+  onSaved,
 }: Props) {
-  const [prefs, setPrefs] = useState<ProfilePrefs>(() => loadPrefs());
+  const [prefs, setPrefs] = useState<ProfilePrefs>(() => loadProfilePrefs() ?? { ...DEFAULT_PROFILE_PREFS });
   const [step, setStep] = useState(0);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setPrefs(loadPrefs());
+      setPrefs(loadProfilePrefs() ?? { ...DEFAULT_PROFILE_PREFS });
       setStep(0);
       setSaved(false);
     }
   }, [open]);
 
+  // Provinces present in the calendar, with a readable name.
+  const provinces = useMemo(() => {
+    const codes = new Set<string>();
+    for (const r of races) if (r.province) codes.add(r.province);
+    return Array.from(codes)
+      .map((code) => ({ code, name: PROVINCE_NAMES[code] ?? code }))
+      .sort((a, b) => a.name.localeCompare(b.name, "it"));
+  }, [races]);
+
+  // Reference point for "near home": average position of the races in the chosen province.
+  const nearbyCenter = useMemo(
+    () => (prefs.scope === "nearby" ? provinceCenter(races, prefs.province) : null),
+    [races, prefs.scope, prefs.province],
+  );
+
   const suggested = useMemo(() => {
-    const list = races.filter((r) => {
-      if (r.date < today) return false;
-      // scope
-      if (prefs.scope === "national" && !isNational(r)) return false;
-      if ((prefs.scope === "region" || prefs.scope === "nearby") && prefs.region && r.organo !== prefs.region) return false;
-      // discipline
-      if (prefs.discipline !== "Tutte" && !r.disciplines.includes(prefs.discipline)) return false;
-      // distance
-      if (!matchesDistance(r, prefs.distance)) return false;
-      // race type
-      if (prefs.raceType === "relay" && !r.relay) return false;
-      if (prefs.raceType === "individual" && r.relay) return false;
-      // level
-      if (prefs.level !== "all" && r.level !== prefs.level) return false;
-      // school
-      if (prefs.school === "escludi" && r.school) return false;
-      if (prefs.school === "solo" && !r.school) return false;
-      return true;
-    });
+    const list = races.filter((r) => r.date >= today && matchesProfile(r, prefs, nearbyCenter));
     list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
     return list.slice(0, 24);
-  }, [races, today, prefs]);
+  }, [races, today, prefs, nearbyCenter]);
 
-  const regionRaces = useMemo(() => {
-    if (!prefs.region) return [];
-    return races.filter((r) => r.date >= today && r.organo === prefs.region).map((r) => r.id);
-  }, [races, today, prefs.region]);
+  const areaRaces = useMemo(() => {
+    if (prefs.scope !== "region" && prefs.scope !== "nearby") return [];
+    return races
+      .filter((r) => r.date >= today && matchesProfileScope(r, prefs, nearbyCenter))
+      .map((r) => r.id);
+  }, [races, today, prefs, nearbyCenter]);
 
   const nationalCount = useMemo(
-    () => races.filter((r) => r.date >= today && isNational(r)).length,
+    () => races.filter((r) => r.date >= today && isNationalRace(r)).length,
     [races, today],
   );
 
   const label = profileLabel(prefs);
 
   const save = () => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
-    } catch {
-      /* ignore */
-    }
+    saveProfilePrefs(prefs);
+    onSaved(prefs);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1800);
   };
@@ -183,12 +129,14 @@ export default function ProfileSetup({
     onSelectRaces(suggested.map((r) => r.id));
   };
 
-  const saveRegion = () => {
-    onSelectRaces(regionRaces.slice(0, 60));
+  const saveArea = () => {
+    onSelectRaces(areaRaces.slice(0, 60));
   };
 
   const canNext = () => {
-    if (step === 0 && (prefs.scope === "region" || prefs.scope === "nearby") && !prefs.region) return false;
+    if (step !== 0) return true;
+    if (prefs.scope === "region" && !prefs.region) return false;
+    if (prefs.scope === "nearby" && !prefs.province) return false;
     return true;
   };
 
@@ -232,7 +180,7 @@ export default function ProfileSetup({
                 [
                   ["national", "Solo gare nazionali (Coppa Italia, Campionato Italiano)"],
                   ["region", "Solo nella mia regione"],
-                  ["nearby", "Solo vicino a casa (stessa regione)"],
+                  ["nearby", "Solo vicino a casa (nella mia provincia o entro 60 km)"],
                   ["all", "Tutte le gare"],
                 ] as [Scope, string][]
               ).map(([v, label]) => (
@@ -247,7 +195,7 @@ export default function ProfileSetup({
                 </label>
               ))}
             </div>
-            {(prefs.scope === "region" || prefs.scope === "nearby") && (
+            {prefs.scope === "region" && (
               <label className="field">
                 <span>La tua regione (organo FISO)</span>
                 <select
@@ -262,6 +210,24 @@ export default function ProfileSetup({
                     </option>
                   ))}
                 </select>
+              </label>
+            )}
+            {prefs.scope === "nearby" && (
+              <label className="field">
+                <span>La tua provincia</span>
+                <select
+                  className="retro-input"
+                  value={prefs.province}
+                  onChange={(e) => setPrefs((p) => ({ ...p, province: e.target.value }))}
+                >
+                  <option value="">Seleziona…</option>
+                  {provinces.map((p) => (
+                    <option key={p.code} value={p.code}>
+                      {p.name} ({p.code})
+                    </option>
+                  ))}
+                </select>
+                <span className="hint">OriCal mostra le gare nella tua provincia ed entro 60 km.</span>
               </label>
             )}
           </section>
@@ -457,9 +423,10 @@ export default function ProfileSetup({
                     Seleziona tutte le gare nazionali ({nationalCount})
                   </button>
                 )}
-                {(prefs.scope === "region" || prefs.scope === "nearby") && prefs.region && (
-                  <button type="button" className="btn-outline" onClick={saveRegion}>
-                    Salva gare della mia regione ({regionRaces.length})
+                {(prefs.scope === "region" || prefs.scope === "nearby") && areaRaces.length > 0 && (
+                  <button type="button" className="btn-outline" onClick={saveArea}>
+                    {prefs.scope === "nearby" ? "Salva gare vicine" : "Salva gare della mia regione"} (
+                    {areaRaces.length})
                   </button>
                 )}
                 <button type="button" className="btn-primary" onClick={saveAllSuggested}>

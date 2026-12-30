@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Race } from "@/lib/types";
-import { dateParts, entriesInfo, formatDateShort, relativeLabel } from "@/lib/format";
+import { dateParts, entriesInfo, formatDateShort, formatFeedUpdate, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
 import ShareCard from "./ShareCard";
 import { formatDistance, formatDuration, formatPace, parseGpx, type Activity } from "@/lib/gpx";
+import { previewBackup, type BackupImportMode, type BackupPreview } from "@/lib/backup";
 import {
-  athleteKey,
   computeAchievements,
   computeStats,
   getAthleteResults,
@@ -52,7 +53,7 @@ type Props = {
   onLinkActivity: (id: string, raceId: string) => void;
   onShowTrack: (id: string) => void;
   onExportData: () => void;
-  onImportData: (raw: unknown) => boolean;
+  onImportData: (raw: unknown, mode: BackupImportMode) => boolean;
   onOpenInfo: () => void;
 };
 
@@ -99,10 +100,15 @@ export default function ProfileView({
   const [gpxMsg, setGpxMsg] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [backupMsg, setBackupMsg] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    raw: unknown;
+    fileName: string;
+    preview: BackupPreview;
+  } | null>(null);
   const gpxInputRef = useRef<HTMLInputElement | null>(null);
   const backupInputRef = useRef<HTMLInputElement | null>(null);
 
-  const targetKey = athlete ? athleteKey(athlete.name, athlete.club) : "";
+  const targetKey = athlete ? norm(athlete.name) : "";
 
   useEffect(() => {
     setResults(null);
@@ -111,7 +117,7 @@ export default function ProfileView({
     if (!athlete) return;
     let alive = true;
     setResults(null);
-    getAthleteResults(athlete.name, athlete.club)
+    getAthleteResults(athlete.name)
       .then((rows) => {
         if (!alive || !rows) return;
         setResults(sortResultsByDate(rows, raceById));
@@ -150,7 +156,7 @@ export default function ProfileView({
     let alive = true;
     const timer = window.setTimeout(() => {
       setPickLoading(true);
-      searchAthletes(nq)
+      searchAthletes(nq, raceById)
         .then((rows) => {
           if (!alive) return;
           if (!rows) {
@@ -249,11 +255,26 @@ export default function ProfileView({
     setBackupMsg(null);
     try {
       const data = JSON.parse(await file.text()) as unknown;
-      if (!onImportData(data)) setBackupMsg("File di backup non riconosciuto.");
+      const preview = previewBackup(data);
+      if (!preview) setBackupMsg("File di backup non riconosciuto.");
+      else setPendingImport({ raw: data, fileName: file.name, preview });
     } catch {
       setBackupMsg("File di backup non valido.");
     }
     if (backupInputRef.current) backupInputRef.current.value = "";
+  };
+
+  const confirmImport = (mode: BackupImportMode) => {
+    if (!pendingImport) return;
+    const ok = onImportData(pendingImport.raw, mode);
+    setPendingImport(null);
+    setBackupMsg(
+      ok
+        ? mode === "replace"
+          ? "Backup importato: dati sostituiti."
+          : "Backup importato: dati uniti."
+        : "File di backup non riconosciuto.",
+    );
   };
 
   const saveToCalendar = (race: Race) => {
@@ -352,6 +373,7 @@ export default function ProfileView({
                         <span className="picker-club">{c.club || "Senza società"}</span>
                         <span className="picker-meta">
                           {c.count} risultat{c.count === 1 ? "o" : "i"}
+                          {c.clubs > 1 ? ` · ${c.clubs} società` : ""}
                           {latest ? ` · ultima gara ${formatDateShort(latest.date)}` : ""}
                         </span>
                       </span>
@@ -375,6 +397,8 @@ export default function ProfileView({
 
   // ---------- Athlete profile ----------
   const isFollowing = following.some((f) => sameAthlete(f, athlete));
+  // Latest club in the merged history, or the club saved with the profile.
+  const primaryClub = stats?.clubHistory[0]?.club ?? athlete.club;
   const latestClass = results?.find((r) => r.cls)?.cls ?? "";
   const maxYear = stats && stats.years.length > 0 ? Math.max(...stats.years.map((y) => y.count)) : 0;
   const yearsToShow = stats ? stats.years.slice(-8) : [];
@@ -393,9 +417,9 @@ export default function ProfileView({
             <span className="avatar avatar-lg">{initials(athlete.name)}</span>
             <div className="profile-id">
               <h2>{athlete.name}</h2>
-              {athlete.club ? (
-                <button type="button" className="club-link" onClick={() => onOpenClub(athlete.club)}>
-                  {athlete.club}
+              {primaryClub ? (
+                <button type="button" className="club-link" onClick={() => onOpenClub(primaryClub)}>
+                  {primaryClub}
                 </button>
               ) : (
                 <span className="profile-sub">Senza società</span>
@@ -618,6 +642,34 @@ export default function ProfileView({
               </div>
             </section>
 
+            {stats.clubHistory.length > 0 && (
+              <section className="card">
+                <div className="card-head">
+                  <h3>Storia delle società</h3>
+                  <span className="card-note">
+                    {stats.clubHistory.length === 1 ? "1 società" : `${stats.clubHistory.length} società`}
+                  </span>
+                </div>
+                <div className="club-history">
+                  {stats.clubHistory.map((c, i) => (
+                    <div className="club-history-row" key={c.club}>
+                      <button type="button" className="club-history-main" onClick={() => onOpenClub(c.club)}>
+                        <span className="club-history-name">{c.club}</span>
+                        <span className="club-history-meta">
+                          {c.count} {c.count === 1 ? "gara" : "gare"}
+                          {c.firstYear
+                            ? ` · ${c.firstYear}${c.lastYear && c.lastYear !== c.firstYear ? `–${c.lastYear}` : ""}`
+                            : ""}
+                        </span>
+                      </button>
+                      {i === 0 && stats.clubHistory.length > 1 && <span className="tag tag-orange">Attuale</span>}
+                    </div>
+                  ))}
+                </div>
+                <p className="hint">Lo storico unisce tutte le gare con lo stesso nome, anche in società diverse.</p>
+              </section>
+            )}
+
             <section className="card">
               <div className="card-head">
                 <h3>Attributi OriCal</h3>
@@ -721,12 +773,12 @@ export default function ProfileView({
                     <span className="fav-stat-count">{stats.favoriteMonth.count}</span>
                   </div>
                 )}
-                {athlete.club && (
+                {primaryClub && (
                   <div className="fav-stat">
                     <span className="fav-stat-icon">👥</span>
                     <span className="fav-stat-body">
-                      <small>Società</small>
-                      <b>{athlete.club}</b>
+                      <small>Società attuale</small>
+                      <b>{primaryClub}</b>
                     </span>
                   </div>
                 )}
@@ -1059,8 +1111,9 @@ export default function ProfileView({
               <section className="card settings-card">
                 <h3>Altro</h3>
                 <p className="hint">
-                  I tuoi dati (profilo, gare salvate, società seguite, obiettivi e tracce GPX) restano su questo
-                  dispositivo. Esportali per spostarli su un altro telefono o fare un backup.
+                  I tuoi dati (profilo, gare salvate, società seguite, obiettivi, tracce GPX, impostazioni e
+                  questionario) restano su questo dispositivo. Esportali per spostarli su un altro telefono o fare
+                  un backup. Importando puoi unire i dati o sostituirli.
                 </p>
                 <div className="settings-links">
                   <button type="button" className="btn-primary" onClick={onOpenInfo}>
@@ -1094,22 +1147,99 @@ export default function ProfileView({
                   </a>
                 </div>
                 {backupMsg && <p className="results-empty">{backupMsg}</p>}
-                {athlete.club && (
+                {primaryClub && (
                   <p className="hint">
                     Segui anche la tua società:{" "}
                     <button
                       type="button"
                       className="link-btn"
-                      onClick={() => onToggleFollowClub(athlete.club)}
+                      onClick={() => onToggleFollowClub(primaryClub)}
                     >
-                      {followingClubs.some((c) => norm(c) === norm(athlete.club))
+                      {followingClubs.some((c) => norm(c) === norm(primaryClub))
                         ? "✓ Società seguita"
-                        : `Segui ${athlete.club}`}
+                        : `Segui ${primaryClub}`}
                     </button>
                   </p>
                 )}
               </section>
             )}
+
+            {pendingImport &&
+              typeof document !== "undefined" &&
+              createPortal(
+                <div className="welcome-backdrop" role="dialog" aria-modal="true" aria-label="Importa backup">
+                  <div className="welcome-card import-backup-card">
+                    <button
+                      type="button"
+                      className="welcome-close"
+                      onClick={() => setPendingImport(null)}
+                      aria-label="Annulla importazione"
+                    >
+                      ✕
+                    </button>
+                    <div className="welcome-head">
+                      <div>
+                        <h2>Importa backup</h2>
+                        <p>
+                          {pendingImport.fileName}
+                          {pendingImport.preview.exportedAt
+                            ? ` · ${formatFeedUpdate(pendingImport.preview.exportedAt)}`
+                            : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <ul className="import-summary">
+                      <li>
+                        <span>Profilo atleta</span>
+                        <b>{pendingImport.preview.athlete ?? "nessuno"}</b>
+                      </li>
+                      <li>
+                        <span>Gare salvate</span>
+                        <b>{pendingImport.preview.favorites}</b>
+                      </li>
+                      <li>
+                        <span>Atleti seguiti</span>
+                        <b>{pendingImport.preview.following}</b>
+                      </li>
+                      <li>
+                        <span>Società seguite</span>
+                        <b>{pendingImport.preview.followingClubs}</b>
+                      </li>
+                      <li>
+                        <span>Gare obiettivo</span>
+                        <b>{pendingImport.preview.goals}</b>
+                      </li>
+                      <li>
+                        <span>Attività GPS</span>
+                        <b>{pendingImport.preview.activities}</b>
+                      </li>
+                      <li>
+                        <span>Impostazioni</span>
+                        <b>{pendingImport.preview.hasSettings ? "incluse" : "non incluse"}</b>
+                      </li>
+                      <li>
+                        <span>Profilo e obiettivi</span>
+                        <b>{pendingImport.preview.hasProfile ? "incluso" : "non incluso"}</b>
+                      </li>
+                    </ul>
+                    <p className="hint">Scegli cosa fare con i dati già presenti su questo dispositivo.</p>
+                    <div className="import-choices">
+                      <button type="button" className="btn-primary" onClick={() => confirmImport("merge")}>
+                        Unisci ai dati attuali
+                      </button>
+                      <p className="hint">Aggiunge i dati del backup. Quelli già presenti restano.</p>
+                      <button type="button" className="btn-outline danger" onClick={() => confirmImport("replace")}>
+                        Sostituisci tutto
+                      </button>
+                      <p className="hint">Cancella i dati attuali e mette quelli del backup.</p>
+                      <button type="button" className="btn-ghost" onClick={() => setPendingImport(null)}>
+                        Annulla
+                      </button>
+                    </div>
+                  </div>
+                </div>,
+                document.body,
+              )}
           </>
         )}
       </div>

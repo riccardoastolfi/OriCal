@@ -1749,6 +1749,55 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
+.map-tools {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1100;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+}
+
+.map-tools .map-reset {
+  position: static;
+}
+
+.map-zone-btn:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
+
+.map-zone-msg {
+  position: absolute;
+  top: 58px;
+  left: 12px;
+  z-index: 1100;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  color: var(--ink2);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.map-zone-msg.error {
+  color: #b3261e;
+  border-color: #f0cfcb;
+}
+
+.map-zone-msg.done {
+  color: #1f7a33;
+  border-color: #bfe3c6;
+}
+
 .leaflet-container {
   font-family: var(--font-ui);
   background: #e8ebee;

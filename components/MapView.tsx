@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, CircleMarker, Polyline } from "leaflet";
+import { prefetchTilesForBounds } from "@/lib/offline";
+import { escapeHtml } from "@/lib/format";
 
 type ClusterGroup = {
   clearLayers: () => void;
@@ -35,6 +37,19 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
   const [ready, setReady] = useState(false);
+  const [zone, setZone] = useState<{
+    status: "idle" | "working" | "done" | "error";
+    done: number;
+    total: number;
+    message: string;
+  }>({ status: "idle", done: 0, total: 0, message: "" });
+  const zoneTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (zoneTimer.current) window.clearTimeout(zoneTimer.current);
+    };
+  }, []);
 
   // Init map once.
   useEffect(() => {
@@ -128,8 +143,10 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
         bubblingMouseEvents: false,
       });
       marker.on("click", () => onSelectRef.current(race.id));
+      // Tooltip HTML: escape names and places coming from FISO data.
+      const tipDate = race.date.split("-").reverse().join("/");
       marker.bindTooltip(
-        `<b>${race.name}</b><br/>${race.date.split("-").reverse().join("/")} · ${race.place}`,
+        `<b>${escapeHtml(race.name)}</b><br/>${escapeHtml(tipDate)} · ${escapeHtml(race.place ?? "")}`,
         { direction: "top", offset: [0, -6], opacity: 1, className: "pin-tooltip" },
       );
       cluster.addLayer(marker);
@@ -194,6 +211,42 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusNonce, ready]);
 
+  const downloadZone = async () => {
+    const map = mapRef.current;
+    if (!map || zone.status === "working") return;
+    const bounds = map.getBounds();
+    const zoom = map.getZoom();
+    if (zoneTimer.current) window.clearTimeout(zoneTimer.current);
+    setZone({ status: "working", done: 0, total: 0, message: "Scarico la mappa della zona…" });
+    const res = await prefetchTilesForBounds(
+      { south: bounds.getSouth(), west: bounds.getWest(), north: bounds.getNorth(), east: bounds.getEast() },
+      zoom,
+      (done, total) => setZone({ status: "working", done, total, message: "Scarico la mappa della zona…" }),
+    );
+    if (res.ok) {
+      setZone({
+        status: "done",
+        done: res.done,
+        total: res.total,
+        message: `Zona salvata: ${res.total} riquadri, zoom ${res.levels[0]}–${res.levels[res.levels.length - 1]}.`,
+      });
+    } else {
+      const message =
+        res.reason === "offline"
+          ? "Sei offline: impossibile scaricare la zona."
+          : res.reason === "zoom"
+            ? "Ingrandisci la mappa sulla zona (almeno zoom 11) e riprova."
+            : res.reason === "too-large"
+              ? "Zona troppo grande: ingrandisci la mappa e riprova."
+              : "Offline non pronto: ricarica l'app e riprova.";
+      setZone({ status: "error", done: 0, total: 0, message });
+    }
+    zoneTimer.current = window.setTimeout(
+      () => setZone({ status: "idle", done: 0, total: 0, message: "" }),
+      res.ok ? 5000 : 6500,
+    );
+  };
+
   const resetView = () => {
     if (!mapRef.current || !leafletRef.current) return;
     const L = leafletRef.current;
@@ -220,9 +273,27 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           )}
         </div>
       )}
-      <button type="button" className="map-reset" onClick={resetView} title="Inquadra le gare filtrate">
-        Inquadra Italia
-      </button>
+      <div className="map-tools">
+        <button type="button" className="map-reset" onClick={resetView} title="Inquadra le gare filtrate">
+          Inquadra Italia
+        </button>
+        <button
+          type="button"
+          className="map-reset map-zone-btn"
+          onClick={() => void downloadZone()}
+          disabled={zone.status === "working"}
+          title="Scarica la mappa dell'area visibile per usarla offline"
+        >
+          {zone.status === "working"
+            ? `⬇ Scarico…${zone.total > 0 ? ` ${zone.done}/${zone.total}` : ""}`
+            : "⬇ Scarica zona offline"}
+        </button>
+      </div>
+      {zone.status !== "idle" && zone.message && (
+        <div className={`map-zone-msg ${zone.status}`} role="status">
+          {zone.message}
+        </div>
+      )}
     </div>
   );
 }

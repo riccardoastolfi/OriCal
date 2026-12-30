@@ -1,12 +1,14 @@
 {
   "name": "orical",
-  "version": "1.0.0",
+  "version": "1.9.1",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "scrape": "python3 scripts/scrape.py",
     "icons": "python3 scripts/make_icons.py"
   },
@@ -22,6 +24,8 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.0"
+    "jsdom": "^31.3.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
   }
 }

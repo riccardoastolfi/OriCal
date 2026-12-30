@@ -36,6 +36,8 @@ type Props = {
   onOpenSearch: () => void;
   onOpenClubs: () => void;
   onOpenProfileSetup?: () => void;
+  profileSummary?: string | null;
+  onEditProfile?: () => void;
   feed: FeedItem[] | null;
   feedLoading: boolean;
   following: AthleteIdentity[];
@@ -70,6 +72,8 @@ export default function HomeView({
   onOpenSearch,
   onOpenClubs,
   onOpenProfileSetup,
+  profileSummary,
+  onEditProfile,
   feed,
   feedLoading,
   following,
@@ -98,7 +102,7 @@ export default function HomeView({
     let alive = true;
     setStats(null);
     if (!myAthlete) return;
-    getAthleteResults(myAthlete.name, myAthlete.club)
+    getAthleteResults(myAthlete.name)
       .then((rows) => {
         if (!alive || !rows) return;
         setStats(computeStats(rows, raceById));
@@ -187,6 +191,16 @@ export default function HomeView({
               Crea
             </button>
           </div>
+        )}
+
+        {profileSummary && onEditProfile && (
+          <button type="button" className="home-profile-bar" onClick={onEditProfile}>
+            <span className="home-profile-text">
+              <span className="home-profile-label">🎯 Profilo e obiettivi</span>
+              <span className="home-profile-value">{profileSummary}</span>
+            </span>
+            <span className="home-hello-go">Modifica →</span>
+          </button>
         )}
 
         {onOpenProfileSetup && (

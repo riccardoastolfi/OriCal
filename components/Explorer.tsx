@@ -23,7 +23,8 @@ import {
   showAppNotification,
   type NotifyPermission,
 } from "@/lib/notify";
-import { prefetchTilesForRaces } from "@/lib/offline";
+import { TILE_CACHE_NAME, prefetchTilesForRaces } from "@/lib/offline";
+import { parseBackup, type BackupImportMode } from "@/lib/backup";
 import RaceDetail from "./RaceDetail";
 import RacesTable from "./RacesTable";
 import MyRaces from "./MyRaces";
@@ -44,6 +45,14 @@ import {
   type FeedItem,
 } from "@/lib/athlete";
 import type { Activity } from "@/lib/gpx";
+import {
+  isNationalRace,
+  loadProfilePrefs,
+  matchesProfile,
+  profileSummary,
+  provinceCenter,
+  type ProfilePrefs,
+} from "@/lib/profile";
 
 const MapView = dynamic(() => import("./MapView"), {
   ssr: false,
@@ -121,6 +130,41 @@ async function copyText(text: string) {
   }
 }
 
+function mergeIdentities(current: AthleteIdentity[], incoming: AthleteIdentity[]): AthleteIdentity[] {
+  const seen = new Set(current.map((a) => athleteKey(a.name, a.club)));
+  const out = [...current];
+  for (const a of incoming) {
+    const key = athleteKey(a.name, a.club);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(a);
+  }
+  return out;
+}
+
+function mergeStrings(current: string[], incoming: string[], key: (s: string) => string = (s) => s): string[] {
+  const seen = new Set(current.map(key));
+  const out = [...current];
+  for (const value of incoming) {
+    const k = key(value);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(value);
+  }
+  return out;
+}
+
+function mergeActivities(current: Activity[], incoming: Activity[]): Activity[] {
+  const seen = new Set(current.map((a) => a.id));
+  const out = [...current];
+  for (const a of incoming) {
+    if (seen.has(a.id)) continue;
+    seen.add(a.id);
+    out.push(a);
+  }
+  return out;
+}
+
 export default function Explorer({ races, today: serverToday, updatedAt }: Props) {
   const [today, setToday] = useState(serverToday);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -148,6 +192,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const [startTabSetting, setStartTabSetting] = useState<StartTab>("home");
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [profileSetupOpen, setProfileSetupOpen] = useState(false);
+  const [profilePrefs, setProfilePrefs] = useState<ProfilePrefs | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
 
   // Drawers
@@ -174,6 +219,8 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const [notifyPerm, setNotifyPerm] = useState<NotifyPermission>("unsupported");
   const [hydrated, setHydrated] = useState(false);
   const favKeyRef = useRef("");
+  const prefetchedResultsRef = useRef<Set<string>>(new Set());
+  const [onlineNonce, setOnlineNonce] = useState(0);
 
   // PWA + refresh
   const [refreshing, setRefreshing] = useState(false);
@@ -181,14 +228,9 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const [canInstall, setCanInstall] = useState(false);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (welcomeOpen) return;
-    try {
-      if (!localStorage.getItem("orical-profile-setup-v1")) setProfileSetupOpen(true);
-    } catch {
-      /* ignore */
-    }
-  }, [hydrated, welcomeOpen]);
+    if (!hydrated || welcomeOpen) return;
+    if (!profilePrefs) setProfileSetupOpen(true);
+  }, [hydrated, welcomeOpen, profilePrefs]);
   const [installHelp, setInstallHelp] = useState(false);
   const installPromptRef = useRef<InstallPromptEvent | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -339,6 +381,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     } catch {
       /* ignore storage errors */
     }
+    setProfilePrefs(loadProfilePrefs());
     setNotifyPerm(getNotifyPermission());
     try {
       if (!localStorage.getItem(WELCOME_KEY)) setWelcomeOpen(true);
@@ -532,7 +575,10 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   // Offline indicator.
   useEffect(() => {
     const onOffline = () => showToast("SEI OFFLINE: USO DATI E MAPPE SALVATE", 4200);
-    const onOnline = () => showToast("DI NUOVO ONLINE");
+    const onOnline = () => {
+      showToast("DI NUOVO ONLINE");
+      setOnlineNonce((n) => n + 1);
+    };
     window.addEventListener("offline", onOffline);
     window.addEventListener("online", onOnline);
     return () => {
@@ -552,7 +598,8 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
         }
         if (typeof caches !== "undefined") {
           const keys = await caches.keys();
-          await Promise.all(keys.map((k) => caches.delete(k)));
+          // Keep the saved map tiles; clear page, search, rankings and results caches only.
+          await Promise.all(keys.filter((k) => k !== TILE_CACHE_NAME).map((k) => caches.delete(k)));
         }
         const res = await fetch(`/?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) throw new Error("http " + res.status);
@@ -734,6 +781,48 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     if (upcoming.length > 0) void prefetchTilesForRaces(upcoming, 8);
   }, [hydrated, favorites, races, today]);
 
+  // Download in advance the results of saved races that already have them, so they work offline.
+  useEffect(() => {
+    if (!hydrated || favorites.length === 0) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    const ids = races
+      .filter((r) => favorites.includes(r.id) && r.hasResults && !prefetchedResultsRef.current.has(r.id))
+      .map((r) => r.id);
+    if (ids.length === 0) return;
+    const queue = [...ids];
+    let stopped = false;
+    const worker = async () => {
+      for (;;) {
+        if (stopped) return;
+        const id = queue.shift();
+        if (!id) return;
+        try {
+          const res = await fetch(`/api/results/${id}`);
+          if (res.ok) {
+            await res.json();
+            prefetchedResultsRef.current.add(id);
+          }
+        } catch {
+          /* offline: try again when the connection is back */
+        }
+      }
+    };
+    void Promise.all([worker(), worker(), worker()]);
+    return () => {
+      stopped = true;
+    };
+  }, [hydrated, favorites, races, onlineNonce]);
+
+  // "Profilo e obiettivi" preferences: always applied on top of the manual filters.
+  const nearbyCenter = useMemo(
+    () => (profilePrefs && profilePrefs.scope === "nearby" ? provinceCenter(races, profilePrefs.province) : null),
+    [profilePrefs, races],
+  );
+  const profileMatch = useCallback(
+    (r: Race) => (profilePrefs ? matchesProfile(r, profilePrefs, nearbyCenter) : true),
+    [profilePrefs, nearbyCenter],
+  );
+
   const searchIndex = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of races) {
@@ -761,7 +850,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   };
 
   const filtered = useMemo(() => {
-    const list = races.filter((r) => matches(r));
+    const list = races.filter((r) => profileMatch(r) && matches(r));
     const byName = (a: Race, b: Race) => a.name.localeCompare(b.name, "it");
     if (sort === "asc") {
       list.sort((a, b) => a.date.localeCompare(b.date) || byName(a, b));
@@ -778,27 +867,28 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     }
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, sort, today]);
+  }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, sort, today, profileMatch]);
 
   const { saturday, sunday } = useMemo(() => weekendDates(today), [today]);
 
   const weekendRaces = useMemo(() => {
     const list = races.filter((r) => {
+      if (!profileMatch(r)) return false;
       if (r.date !== saturday && r.date !== sunday) return false;
       return when === "past" ? matches(r) : matches(r, true);
     });
     list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
     return list;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, saturday, sunday, today]);
+  }, [races, searchIndex, query, when, disciplines, levels, year, month, organo, school, onlyResults, saturday, sunday, today, profileMatch]);
 
   // Next races matching the current filters, for the Home "Prossime gare" card.
   const homeUpcoming = useMemo(() => {
-    const list = races.filter((r) => r.date >= today && matches(r, true));
+    const list = races.filter((r) => r.date >= today && profileMatch(r) && matches(r, true));
     list.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "it"));
     return list.slice(0, 4);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [races, searchIndex, query, disciplines, levels, year, month, organo, school, onlyResults, today]);
+  }, [races, searchIndex, query, disciplines, levels, year, month, organo, school, onlyResults, today, profileMatch]);
 
   const favoriteRaces = useMemo(() => {
     const list = races.filter((r) => favorites.includes(r.id));
@@ -878,7 +968,8 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, followFeedKey, raceById]);
 
-  const filterKey = `${query}|${when}|${disciplines.join(",")}|${levels.join(",")}|${year}|${month}|${organo}|${school}|${onlyResults}|${sort}`;
+  const profileKey = profilePrefs ? JSON.stringify(profilePrefs) : "";
+  const filterKey = `${query}|${when}|${disciplines.join(",")}|${levels.join(",")}|${year}|${month}|${organo}|${school}|${onlyResults}|${sort}|${profileKey}`;
   useEffect(() => {
     setVisible(PAGE_SIZE);
   }, [filterKey]);
@@ -1054,9 +1145,6 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     [goals, showToast],
   );
 
-  const isNationalRace = (r: Race) =>
-    r.level === "3" || /coppa italia|campionato italiano/i.test(r.name);
-
   const selectRaces = useCallback(
     (ids: string[]) => {
       const toAdd = ids.filter((id) => !favorites.includes(id));
@@ -1117,7 +1205,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
   const exportData = useCallback(() => {
     const payload = {
       app: "OriCal",
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       favorites,
       athlete: myAthlete,
@@ -1125,6 +1213,8 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
       followingClubs,
       goals,
       activities,
+      settings: { startTab: startTabSetting },
+      profilePrefs,
     };
     try {
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1140,49 +1230,42 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     } catch {
       showToast("ESPORTAZIONE NON RIUSCITA");
     }
-  }, [favorites, myAthlete, following, followingClubs, goals, activities, today, showToast]);
+  }, [favorites, myAthlete, following, followingClubs, goals, activities, startTabSetting, profilePrefs, today, showToast]);
 
   const importData = useCallback(
-    (raw: unknown): boolean => {
-      if (!raw || typeof raw !== "object") return false;
-      const d = raw as Record<string, unknown>;
-      if (!Array.isArray(d.favorites) && !d.athlete && !Array.isArray(d.activities) && !Array.isArray(d.goals)) {
-        return false;
+    (raw: unknown, mode: BackupImportMode): boolean => {
+      const data = parseBackup(raw);
+      if (!data) return false;
+      if (mode === "replace") {
+        setFavorites(data.favorites ?? []);
+        setMyAthlete(data.athlete);
+        setFollowing(data.following ?? []);
+        setFollowingClubs(data.followingClubs ?? []);
+        setGoals(data.goals ?? []);
+        setActivities(data.activities ?? []);
+      } else {
+        const favs = data.favorites;
+        const athlete = data.athlete;
+        const follows = data.following;
+        const clubNames = data.followingClubs;
+        const goalIds = data.goals;
+        const acts = data.activities;
+        if (favs) setFavorites((prev) => [...new Set([...prev, ...favs])]);
+        if (athlete) setMyAthlete((prev) => prev ?? athlete);
+        if (follows) setFollowing((prev) => mergeIdentities(prev, follows));
+        if (clubNames) setFollowingClubs((prev) => mergeStrings(prev, clubNames, norm));
+        if (goalIds) setGoals((prev) => [...new Set([...prev, ...goalIds])]);
+        if (acts) setActivities((prev) => mergeActivities(prev, acts));
       }
-      if (Array.isArray(d.favorites)) {
-        setFavorites(d.favorites.filter((x): x is string => typeof x === "string"));
-      }
-      if (d.athlete && typeof d.athlete === "object" && typeof (d.athlete as AthleteIdentity).name === "string") {
-        setMyAthlete({
-          name: (d.athlete as AthleteIdentity).name,
-          club: typeof (d.athlete as AthleteIdentity).club === "string" ? (d.athlete as AthleteIdentity).club : "",
-        });
-      }
-      if (Array.isArray(d.following)) {
-        setFollowing(
-          d.following.filter(
-            (x): x is AthleteIdentity =>
-              Boolean(x) && typeof x === "object" && typeof (x as AthleteIdentity).name === "string",
-          ),
-        );
-      }
-      if (Array.isArray(d.followingClubs)) {
-        setFollowingClubs(d.followingClubs.filter((x): x is string => typeof x === "string"));
-      }
-      if (Array.isArray(d.goals)) {
-        setGoals(d.goals.filter((x): x is string => typeof x === "string"));
-      }
-      if (Array.isArray(d.activities)) {
-        setActivities(
-          d.activities.filter(
-            (a): a is Activity =>
-              Boolean(a) && typeof a === "object" && typeof (a as Activity).id === "string" && Array.isArray((a as Activity).points),
-          ),
-        );
+      if (data.settings) setStartTabSetting(data.settings.startTab);
+      if (data.profilePrefs) {
+        const importedPrefs = data.profilePrefs;
+        if (mode === "replace") setProfilePrefs(importedPrefs);
+        else setProfilePrefs((prev) => prev ?? importedPrefs);
       }
       setViewedAthlete(null);
       setPickingIdentity(false);
-      showToast("DATI IMPORTATI");
+      showToast(mode === "replace" ? "BACKUP IMPORTATO: DATI SOSTITUITI" : "BACKUP IMPORTATO: DATI UNITI", 3600);
       return true;
     },
     [showToast],
@@ -1365,7 +1448,9 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
           onOpenMyRaces={openMyRaces}
           onOpenSearch={openSearch}
           onOpenClubs={() => goTab("club")}
-          onOpenProfileSetup={() => setProfileSetupOpen(true)}
+          onOpenProfileSetup={profilePrefs ? undefined : () => setProfileSetupOpen(true)}
+          profileSummary={profilePrefs ? profileSummary(profilePrefs) : null}
+          onEditProfile={profilePrefs ? () => setProfileSetupOpen(true) : undefined}
           feed={feed}
           feedLoading={feedLoading}
           following={following}
@@ -1614,6 +1699,23 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
           </button>
         </div>
         <div className="drawer-body">
+          {profilePrefs && (
+            <section className="fgroup">
+              <h3>Profilo e obiettivi</h3>
+              <p className="hint">{profileSummary(profilePrefs)}</p>
+              <p className="hint">Mappa e Home mostrano solo le gare in linea con queste preferenze.</p>
+              <button
+                type="button"
+                className="btn-outline small"
+                onClick={() => {
+                  setFiltersOpen(false);
+                  setProfileSetupOpen(true);
+                }}
+              >
+                Modifica profilo
+              </button>
+            </section>
+          )}
           <section className="fgroup">
             <h3>Cerca</h3>
             <input
@@ -1872,6 +1974,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
             goTab("profile");
           }}
           onOpenRace={openRaceFromAnywhere}
+          onSaved={setProfilePrefs}
         />
       )}
 
@@ -1895,6 +1998,11 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
         onInstall={handleInstall}
         onOpenWelcome={reopenWelcome}
         onResetData={resetLocalData}
+        profileSummary={profilePrefs ? profileSummary(profilePrefs) : null}
+        onOpenProfileSetup={() => {
+          setInfoOpen(false);
+          setProfileSetupOpen(true);
+        }}
       />
 
       {installHelp && (
