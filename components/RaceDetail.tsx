@@ -134,7 +134,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
   return (
     <section className="detail" aria-label={`Dettagli gara ${race.name}`}>
       <button type="button" className="detail-close" onClick={onClose} aria-label="Chiudi dettagli">
-        ✕
+        ×
       </button>
 
       <div className="detail-scroll">
@@ -151,7 +151,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
             {race.level && <span className="tag tag-level">{raceLevelLabel(race)}</span>}
             {race.school && <span className="tag tag-level">Scuole</span>}
             {race.relay && <span className="tag tag-level">Staffetta</span>}
-            {goal && <span className="tag tag-orange">◎ Gara obiettivo</span>}
+            {goal && <span className="tag tag-orange">Gara obiettivo</span>}
             {multiDay && race.endDate && (
               <span className="tag tag-level">Fino al {formatDateShort(race.endDate)}</span>
             )}
@@ -191,7 +191,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
               onClick={onToggleGoal}
               title={goal ? "Togli dagli obiettivi" : "Imposta come gara obiettivo"}
             >
-              {goal ? "✓ Gara obiettivo" : "◎ Gara obiettivo"}
+              {goal ? "✓ Gara obiettivo" : "Gara obiettivo"}
             </button>
           )}
           <button
@@ -200,27 +200,27 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
             onClick={saveToCalendar}
             title="Salva questa gara nel calendario"
           >
-            {saved ? "✓ Salvata in calendario" : "＋ Aggiungi al calendario"}
+            {saved ? "✓ Salvata in calendario" : "+ Aggiungi al calendario"}
           </button>
           <a className="nav-link" href={mapsUrl} target="_blank" rel="noopener noreferrer">
-            ➤ Naviga ↗
+            Naviga
           </a>
           <a href={fisoRaceUrl} target="_blank" rel="noopener noreferrer">
-            Scheda FISO ↗
+            Scheda FISO
           </a>
           {race.hasResults && (
             <>
               <a href={fisoResultsUrl} target="_blank" rel="noopener noreferrer">
-                Risultati su FISO ↗
+                Risultati su FISO
               </a>
               <a href={liveloxUrl} target="_blank" rel="noopener noreferrer" title="Cerca questa gara su Livelox">
-                Percorso su Livelox ↗
+                Percorso su Livelox
               </a>
             </>
           )}
           {!past && (
             <a href={fisoEntriesUrl} target="_blank" rel="noopener noreferrer">
-              Iscrizioni FISO ↗
+              Iscrizioni FISO
             </a>
           )}
           <a
@@ -244,7 +244,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
             )}
             title="Scrivi a Riccardo per segnalare una modifica a questa gara"
           >
-            ✉ Segnala modifica
+            Segnala modifica
           </a>
         </div>
 
@@ -277,7 +277,7 @@ export default function RaceDetail({ race, today, onClose, favorite, onToggleFav
                 <p className="results-empty">
                   Nessun risultato disponibile per questa gara.{" "}
                   <a href={fisoResultsUrl} target="_blank" rel="noopener noreferrer">
-                    Apri la pagina FISO ↗
+                    Apri la pagina FISO
                   </a>
                 </p>
               ) : (

@@ -177,9 +177,9 @@ export default function ResultsSearch({ open, races, onClose, onSelect, onOpenAt
         aria-hidden={!open}
       >
         <div className="drawer-head">
-          <h2>⌕ RISULTATI</h2>
+          <h2>RISULTATI</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi ricerca risultati">
-            ✕
+            ×
           </button>
         </div>
 

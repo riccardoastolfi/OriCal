@@ -144,7 +144,7 @@ export default function WeekendView({
                               aria-label={`Aggiungi ${race.name} al calendario`}
                               title="Salva questa gara nel calendario"
                             >
-                              {savedId === race.id ? "✓" : "＋ Cal"}
+                              {savedId === race.id ? "✓" : "+ Cal"}
                             </button>
                           </div>
                         </div>

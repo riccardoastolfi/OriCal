@@ -92,7 +92,7 @@ export default function InfoSheet({
         <div className="info-head">
           <h2>Info e impostazioni</h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi info">
-            ✕
+            ×
           </button>
         </div>
 
@@ -100,7 +100,6 @@ export default function InfoSheet({
           {/* Offline / local-first */}
           <section className="card">
             <div className="info-hero">
-              <span className="info-hero-icon">📴</span>
               <div>
                 <h3>Funziona in locale, anche senza campo</h3>
                 <p>Nelle gare di orienteering la connessione spesso manca. OriCal è pensato per funzionare lo stesso.</p>
@@ -164,7 +163,7 @@ export default function InfoSheet({
               <span className="info-label">Notifiche</span>
               {notifyPermission === "granted" ? (
                 <div className="info-row">
-                  <span className="notify-state on">🔔 NOTIFICHE ATTIVE</span>
+                  <span className="notify-state on">NOTIFICHE ATTIVE</span>
                   <span className="hint">Avvisi per gare salvate, scadenze iscrizioni e nuovi risultati.</span>
                 </div>
               ) : notifyPermission === "denied" ? (
@@ -175,7 +174,7 @@ export default function InfoSheet({
               ) : notifyPermission === "default" ? (
                 <div className="info-row">
                   <button type="button" className="btn-outline" onClick={onEnableNotifications}>
-                    🔔 Attiva notifiche
+                    Attiva notifiche
                   </button>
                   <span className="hint">Funzionano quando l&apos;app è aperta o aggiornata.</span>
                 </div>
@@ -191,7 +190,7 @@ export default function InfoSheet({
                   {canInstall ? "Installa OriCal" : "Come installare"}
                 </button>
                 <button type="button" className="btn-outline" onClick={toggleFullscreen}>
-                  {isFullscreen ? "⛶ Esci da schermo intero" : "⛶ Schermo intero"}
+                  {isFullscreen ? "Esci da schermo intero" : "Schermo intero"}
                 </button>
                 <button type="button" className="btn-ghost" onClick={onOpenWelcome}>
                   Rivedi il messaggio di benvenuto
@@ -222,10 +221,10 @@ export default function InfoSheet({
                 <b>Crea il profilo</b> nella sezione <b>Tu</b>: cerca il tuo nome tra i risultati FISO e scegli la tua società.
               </li>
               <li>
-                <b>Salva le gare</b> con ☆ dalla tabella o dalla scheda gara. Le trovi in <b>Home</b> e in <b>★ Mie gare</b>.
+                <b>Salva le gare</b> con ☆ dalla tabella o dalla scheda gara. Le trovi in <b>Home</b> e in <b>Mie gare</b>.
               </li>
               <li>
-                <b>Imposta una gara obiettivo</b> con ◎ nella scheda gara: in Home vedi il countdown e le gare di avvicinamento.
+                <b>Imposta una gara obiettivo</b> con il pulsante Gara obiettivo nella scheda gara: in Home vedi il countdown e le gare di avvicinamento.
               </li>
               <li>
                 <b>Cerca le gare</b> in <b>Mappa</b> o <b>Gare</b>, con i filtri FISO (disciplina, livello, anno, mese, organo, scuole). In <b>Gare → Weekend</b> trovi sabato e domenica.
@@ -237,13 +236,13 @@ export default function InfoSheet({
                 <b>Segui atleti e società</b>: in <b>Società</b> cerca una società o guarda le classifiche; in <b>Home → Attività</b> vedi i loro risultati.
               </li>
               <li>
-                <b>Aggiungi al calendario</b> una gara con ＋ Calendario: il file .ics apre il calendario del telefono.
+                <b>Aggiungi al calendario</b> una gara con + Calendario: il file .ics apre il calendario del telefono.
               </li>
               <li>
-                <b>Condividi</b> profilo, società, gara o risultato con il pulsante ⤴.
+                <b>Condividi</b> profilo, società, gara o risultato con il pulsante Condividi.
               </li>
               <li>
-                <b>Offline</b>: dopo la prima apertura puoi usare l&apos;app anche senza connessione. Con ↻ in alto aggiorni i dati quando torni online.
+                <b>Offline</b>: dopo la prima apertura puoi usare l&apos;app anche senza connessione. Con Aggiorna in alto aggiorni i dati quando torni online.
               </li>
             </ol>
           </section>
@@ -276,7 +275,7 @@ export default function InfoSheet({
                 Fatto da {APP_AUTHOR}
                 <br />
                 <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
-                  Codice su GitHub ↗
+                  Codice su GitHub
                 </a>
                 {" · "}
                 <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
@@ -289,7 +288,7 @@ export default function InfoSheet({
                 "Ciao Riccardo,\n\nho una segnalazione / un suggerimento per OriCal:\n\n",
               )}
             >
-              ✉ Segnala una modifica o un suggerimento
+              Segnala una modifica o un suggerimento
             </a>
             <p className="welcome-donate-hint">
               Si apre la tua app di posta con una email già pronta per {CONTACT_EMAIL}.

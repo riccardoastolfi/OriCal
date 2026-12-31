@@ -5,16 +5,7 @@ import type { Race } from "@/lib/types";
 import { dateParts, daysFromToday, entriesInfo, formatDateShort, formatFeedUpdate, relativeLabel } from "@/lib/format";
 import { downloadRaceIcs } from "@/lib/calendar";
 import { feedbackMailto } from "@/lib/info";
-import {
-  computeStats,
-  getAthleteResults,
-  initials,
-  isPodium,
-  posLabel,
-  type AthleteIdentity,
-  type AthleteStats,
-  type FeedItem,
-} from "@/lib/athlete";
+import { initials, isPodium, posLabel, type AthleteIdentity, type FeedItem } from "@/lib/athlete";
 
 type Props = {
   today: string;
@@ -49,8 +40,6 @@ type Props = {
   approachRaces: Race[];
   onOpenGoal: (id: string) => void;
 };
-
-const MEDALS: Record<string, string> = { "1": "🥇", "2": "🥈", "3": "🥉" };
 
 export default function HomeView({
   today,
@@ -87,7 +76,6 @@ export default function HomeView({
 }: Props) {
   const [savedId, setSavedId] = useState<string | null>(null);
   const savedTimer = useRef<number | null>(null);
-  const [stats, setStats] = useState<AthleteStats | null>(null);
   const [feedFilter, setFeedFilter] = useState<"all" | "podium">("all");
   const [feedExpanded, setFeedExpanded] = useState(false);
 
@@ -96,22 +84,6 @@ export default function HomeView({
       if (savedTimer.current) window.clearTimeout(savedTimer.current);
     };
   }, []);
-
-  // Level and career numbers for the greeting card (computed from the same local data as the profile).
-  useEffect(() => {
-    let alive = true;
-    setStats(null);
-    if (!myAthlete) return;
-    getAthleteResults(myAthlete.name)
-      .then((rows) => {
-        if (!alive || !rows) return;
-        setStats(computeStats(rows, raceById));
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [myAthlete, raceById]);
 
   useEffect(() => {
     setFeedExpanded(false);
@@ -161,28 +133,11 @@ export default function HomeView({
             <span className="home-hello-text">
               <span className="home-hello-hi">Ciao, {firstName}</span>
               <span className="home-hello-sub">{myAthlete.club || "Il tuo profilo atleta"}</span>
-              {stats && (
-                <span className="home-level">
-                  <span className="home-level-top">
-                    <b>
-                      Lv. {stats.level.index} · {stats.level.name}
-                    </b>
-                    <small>{stats.xp} XP</small>
-                  </span>
-                  <span className="home-xp">
-                    <span className="home-xp-fill" style={{ width: `${stats.level.progress}%` }} />
-                  </span>
-                  <span className="home-level-stats">
-                    {stats.total} gare · {stats.podiums} podi · {stats.wins} vittorie
-                  </span>
-                </span>
-              )}
             </span>
-            <span className="home-hello-go">Profilo →</span>
+            <span className="home-hello-go">Profilo</span>
           </button>
         ) : (
           <div className="card cta-card">
-            <div className="cta-icon">👤</div>
             <div className="cta-body">
               <h3>Il tuo profilo atleta</h3>
               <p>Trova il tuo nome: gare, podi, statistiche e obiettivi in un solo posto.</p>
@@ -196,16 +151,15 @@ export default function HomeView({
         {profileSummary && onEditProfile && (
           <button type="button" className="home-profile-bar" onClick={onEditProfile}>
             <span className="home-profile-text">
-              <span className="home-profile-label">🎯 Profilo e obiettivi</span>
+              <span className="home-profile-label">Profilo e obiettivi</span>
               <span className="home-profile-value">{profileSummary}</span>
             </span>
-            <span className="home-hello-go">Modifica →</span>
+            <span className="home-hello-go">Modifica</span>
           </button>
         )}
 
         {onOpenProfileSetup && (
           <div className="card cta-card">
-            <div className="cta-icon">🎯</div>
             <div className="cta-body">
               <h3>Profilo e obiettivi</h3>
               <p>Imposta dove abiti, obiettivi e gare consigliate.</p>
@@ -219,29 +173,22 @@ export default function HomeView({
         {/* Quick shortcuts */}
         <div className="home-tiles" role="group" aria-label="Scorciatoie">
           <button type="button" className="home-tile" onClick={onOpenRaces}>
-            <span className="home-tile-icon">🗓️</span>
-            <span className="home-tile-label">Gare</span>
+            Gare
           </button>
           <button type="button" className="home-tile" onClick={onOpenWeekend}>
-            <span className="home-tile-icon">
-              📅
-              {weekendRaces.length > 0 && <span className="home-tile-badge">{weekendRaces.length}</span>}
-            </span>
-            <span className="home-tile-label">Weekend</span>
+            Weekend
+            {weekendRaces.length > 0 && <span className="home-tile-badge">{weekendRaces.length}</span>}
           </button>
           <button type="button" className="home-tile" onClick={onOpenSearch}>
-            <span className="home-tile-icon">🔍</span>
-            <span className="home-tile-label">Cerca</span>
+            Cerca
           </button>
           <button type="button" className="home-tile" onClick={onOpenClubs}>
-            <span className="home-tile-icon">👥</span>
-            <span className="home-tile-label">Società</span>
+            Società
           </button>
         </div>
 
         {canInstall && (
           <div className="card install-banner">
-            <span className="cta-icon">📲</span>
             <div className="cta-body">
               <h3>Installa OriCal</h3>
               <p>Apri l&apos;app dalla schermata Home, anche offline.</p>
@@ -256,7 +203,7 @@ export default function HomeView({
         {goal && (
           <section className="card goal-card">
             <div className="card-head">
-              <h3>◎ Gara obiettivo</h3>
+              <h3>Gara obiettivo</h3>
               {goalDays != null && (
                 <span className="goal-count">
                   {goalDays === 0 ? "Oggi" : goalDays === 1 ? "Domani" : `Tra ${goalDays} giorni`}
@@ -308,7 +255,7 @@ export default function HomeView({
                       className={`btn-outline${savedId === goal.id ? " saved" : ""}`}
                       onClick={() => saveToCalendar(goal)}
                     >
-                      {savedId === goal.id ? "✓ Salvata" : "＋ Calendario"}
+                      {savedId === goal.id ? "✓ Salvata" : "+ Calendario"}
                     </button>
                     <button
                       type="button"
@@ -333,7 +280,7 @@ export default function HomeView({
               <h3>Prossima gara salvata</h3>
               {favoriteCount > 0 && (
                 <button type="button" className="link-btn" onClick={onOpenMyRaces}>
-                  ★ Le mie gare ({favoriteCount}) →
+                  Le mie gare ({favoriteCount})
                 </button>
               )}
             </div>
@@ -366,7 +313,7 @@ export default function HomeView({
                       className={`btn-outline${savedId === next.id ? " saved" : ""}`}
                       onClick={() => saveToCalendar(next)}
                     >
-                      {savedId === next.id ? "✓ Salvata" : "＋ Calendario"}
+                      {savedId === next.id ? "✓ Salvata" : "+ Calendario"}
                     </button>
                     <button
                       type="button"
@@ -390,7 +337,7 @@ export default function HomeView({
             <h3>Prossime gare</h3>
             {favoriteCount > 0 && (
               <button type="button" className="link-btn" onClick={onOpenMyRaces}>
-                ★ Le mie gare ({favoriteCount}) →
+                Le mie gare ({favoriteCount})
               </button>
             )}
           </div>
@@ -437,7 +384,7 @@ export default function HomeView({
           <div className="card-head">
             <h3>Questo weekend</h3>
             <button type="button" className="link-btn" onClick={onOpenWeekend}>
-              Vedi tutti ({weekendRaces.length}) →
+              Vedi tutte ({weekendRaces.length})
             </button>
           </div>
           <p className="card-sub">
@@ -524,7 +471,7 @@ export default function HomeView({
                   className={`feed-chip${feedFilter === "podium" ? " active" : ""}`}
                   onClick={() => setFeedFilter("podium")}
                 >
-                  🏅 Podi ({podiumCount})
+                  Podi ({podiumCount})
                 </button>
               </div>
               {feedShown.length === 0 ? (
@@ -543,7 +490,6 @@ export default function HomeView({
                         <span className="feed-top">
                           <span className="feed-name">{item.name}</span>
                           <span className={`feed-pos${isPodium(item.pos) ? " podium" : ""}`}>
-                            {isPodium(item.pos) && MEDALS[item.pos] ? `${MEDALS[item.pos]} ` : ""}
                             {item.pos ? posLabel(item.pos) : item.time && item.time !== "00:00:00" ? item.time : "—"}
                           </span>
                         </span>
@@ -572,13 +518,13 @@ export default function HomeView({
             "Ciao Riccardo,\n\nho una segnalazione / un suggerimento per OriCal:\n\n",
           )}
         >
-          ✉ Segnala una modifica o un suggerimento
+          Segnala una modifica o un suggerimento
         </a>
 
         <p className="home-foot">
           Dati FISO · Aggiornamento giornaliero ·{" "}
           <a href="https://control-31.vercel.app/" target="_blank" rel="noopener noreferrer">
-            Gioca Control-31 ↗
+            Control-31
           </a>
         </p>
       </div>

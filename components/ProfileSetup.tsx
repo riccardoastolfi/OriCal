@@ -36,14 +36,14 @@ type Props = {
   onSaved: (prefs: ProfilePrefs) => void;
 };
 
-function profileLabel(p: ProfilePrefs): { title: string; badge: string; desc: string } {
-  if (p.raceType === "relay") return { title: "Staffettista", badge: "🤝", desc: "Lavoro di squadra e staffette" };
-  if (p.distance === "long") return { title: "Fondista", badge: "🏃", desc: "Lunghe distanze" };
-  if (p.distance === "sprint") return { title: "Sprinter", badge: "⚡", desc: "Velocità e tecnica" };
-  if (p.scope === "national") return { title: "Competitore nazionale", badge: "🇮🇹", desc: "Gare di alto livello in tutta Italia" };
-  if (p.scope === "nearby") return { title: "Esploratore locale", badge: "🗺️", desc: "Gare vicino a casa" };
-  if (p.scope === "region") return { title: "Esploratore locale", badge: "🗺️", desc: "Gare nella mia regione" };
-  return { title: "Polivalente", badge: "🧭", desc: "Un po' di tutto" };
+function profileLabel(p: ProfilePrefs): { title: string; desc: string } {
+  if (p.raceType === "relay") return { title: "Staffettista", desc: "Lavoro di squadra e staffette" };
+  if (p.distance === "long") return { title: "Fondista", desc: "Lunghe distanze" };
+  if (p.distance === "sprint") return { title: "Sprinter", desc: "Velocità e tecnica" };
+  if (p.scope === "national") return { title: "Competitore nazionale", desc: "Gare di alto livello in tutta Italia" };
+  if (p.scope === "nearby") return { title: "Esploratore locale", desc: "Gare vicino a casa" };
+  if (p.scope === "region") return { title: "Esploratore locale", desc: "Gare nella mia regione" };
+  return { title: "Polivalente", desc: "Un po' di tutto" };
 }
 
 const STEPS = [
@@ -146,7 +146,7 @@ export default function ProfileSetup({
     <div className="welcome-backdrop" role="dialog" aria-modal="true" aria-label="Crea il tuo profilo">
       <div className="welcome-card">
         <button type="button" className="welcome-close" onClick={onClose} aria-label="Chiudi">
-          ✕
+          ×
         </button>
         <div className="welcome-head">
           <div>
@@ -399,7 +399,7 @@ export default function ProfileSetup({
 
         {step === 7 && (
           <section className="welcome-section">
-            <h3>Il tuo profilo: {label.badge} {label.title}</h3>
+            <h3>Il tuo profilo: {label.title}</h3>
             <p className="hint">{label.desc}</p>
 
             <section className="welcome-section">

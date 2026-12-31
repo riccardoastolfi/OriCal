@@ -1018,7 +1018,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     (id: string) => {
       const has = favorites.includes(id);
       setFavorites(has ? favorites.filter((x) => x !== id) : [...favorites, id]);
-      showToast(has ? "RIMOSSA DALLE MIE GARE" : "SALVATA NELLE MIE GARE ★");
+      showToast(has ? "Rimossa dalle mie gare" : "Salvata nelle mie gare");
     },
     [favorites, showToast],
   );
@@ -1140,7 +1140,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
     (id: string) => {
       const has = goals.includes(id);
       setGoals(has ? goals.filter((x) => x !== id) : [...goals, id]);
-      showToast(has ? "RIMOSSA DAGLI OBIETTIVI" : "◎ GARA OBIETTIVO IMPOSTATA");
+      showToast(has ? "Rimossa dagli obiettivi" : "Gara obiettivo impostata");
     },
     [goals, showToast],
   );
@@ -1611,7 +1611,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
             </button>
           </div>
           <button type="button" className="btn-pill filter-pill" onClick={openFilters}>
-            ☰ Filtri
+            Filtri
             {activeFilters > 0 && <span className="badge">{activeFilters}</span>}
           </button>
         </div>
@@ -1620,7 +1620,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
       {tab === "map" && (
         <div className="hud-bottom">
           <button type="button" className="arcade-btn primary" onClick={openFilters}>
-            ☰ Filtri
+            Filtri
             {activeFilters > 0 && <span className="badge">{activeFilters}</span>}
           </button>
           <div className="map-legend">
@@ -1695,7 +1695,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
         <div className="drawer-head">
           <h2>FILTRI</h2>
           <button type="button" className="icon-btn" onClick={() => setFiltersOpen(false)} aria-label="Chiudi filtri">
-            ✕
+            ×
           </button>
         </div>
         <div className="drawer-body">
@@ -1845,7 +1845,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
             AZZERA
           </button>
           <button type="button" className="px-btn yellow share-btn" onClick={shareLink}>
-            ⧉ CONDIVIDI LINK
+            CONDIVIDI LINK
           </button>
         </div>
       </aside>
@@ -1859,7 +1859,7 @@ export default function Explorer({ races, today: serverToday, updatedAt }: Props
             GARE <span className="count">{filtered.length}</span>
           </h2>
           <button type="button" className="icon-btn" onClick={() => setListOpen(false)} aria-label="Chiudi elenco">
-            ✕
+            ×
           </button>
         </div>
         <div className="list-tools">

@@ -137,7 +137,7 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
         radius: 8,
         weight: 2.5,
         color: "#ffffff",
-        fillColor: isFuture ? "#fc4c02" : race.hasResults ? "#2f9e44" : "#9a9aa5",
+        fillColor: isFuture ? "#fc4c02" : race.hasResults ? "#3f3f46" : "#a1a1aa",
         fillOpacity: 1,
         className: `pin ${cls}`,
         bubblingMouseEvents: false,
@@ -268,7 +268,7 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           <span className="track-label">{trackLabel || "Traccia GPS"}</span>
           {onClearTrack && (
             <button type="button" className="track-close" onClick={onClearTrack} aria-label="Chiudi traccia">
-              ✕
+              ×
             </button>
           )}
         </div>
@@ -285,8 +285,8 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
           title="Scarica la mappa dell'area visibile per usarla offline"
         >
           {zone.status === "working"
-            ? `⬇ Scarico…${zone.total > 0 ? ` ${zone.done}/${zone.total}` : ""}`
-            : "⬇ Scarica zona offline"}
+            ? `Scarico…${zone.total > 0 ? ` ${zone.done}/${zone.total}` : ""}`
+            : "Scarica zona offline"}
         </button>
       </div>
       {zone.status !== "idle" && zone.message && (

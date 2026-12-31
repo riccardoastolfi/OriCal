@@ -713,7 +713,7 @@ export default function ClubsView({
               pubblicati da FISO.{" "}
               {fisoActive?.url && (
                 <a href={fisoActive.url} target="_blank" rel="noreferrer" className="rank-fiso-link">
-                  Apri su fiso.it ↗
+                  Apri su fiso.it
                 </a>
               )}
             </p>
@@ -1037,7 +1037,6 @@ export default function ClubsView({
 
         {!nq && shortcutClubs.length === 0 && (
           <div className="card empty-card">
-            <span className="empty-icon">🧭</span>
             <h3>Segui una società</h3>
             <p className="hint">
               Cerca il nome di una società. OriCal mostra atleti, podi, risultati recenti e ti permette di
@@ -1099,7 +1098,7 @@ export default function ClubsView({
                   {followed ? "✓ Segui già" : "+ Segui società"}
                 </button>
                 <button type="button" className="btn-outline" onClick={() => shareClub(selected)}>
-                  ⤴ Condividi
+                  Condividi
                 </button>
               </div>
             </div>

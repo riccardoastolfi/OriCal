@@ -14,7 +14,7 @@ export default function WelcomeModal({ canInstall, onInstall, onClose, onOpenInf
     <div className="welcome-backdrop" role="dialog" aria-modal="true" aria-label="Benvenuto in OriCal">
       <div className="welcome-card">
         <button type="button" className="welcome-close" onClick={onClose} aria-label="Chiudi">
-          ✕
+          ×
         </button>
 
         <div className="welcome-head">
@@ -26,7 +26,6 @@ export default function WelcomeModal({ canInstall, onInstall, onClose, onOpenInf
         </div>
 
         <div className="welcome-offline">
-          <span className="welcome-offline-icon">📴</span>
           <p>
             <b>Funziona in locale sul telefono.</b> In gara, dove spesso non c&apos;è campo, gare salvate,
             profilo, classifiche e mappe già viste restano disponibili. Nessun account, nessun server: i tuoi

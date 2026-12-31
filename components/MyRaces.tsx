@@ -53,21 +53,21 @@ export default function MyRaces({
       >
         <div className="drawer-head">
           <h2>
-            ★ LE MIE GARE <span className="count">{races.length}</span>
+            Le mie gare <span className="count">{races.length}</span>
           </h2>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Chiudi le mie gare">
-            ✕
+            ×
           </button>
         </div>
 
         <div className="myraces-tools">
           {notifyPermission === "granted" ? (
-            <span className="notify-state on">🔔 NOTIFICHE ATTIVE</span>
+            <span className="notify-state on">NOTIFICHE ATTIVE</span>
           ) : notifyPermission === "denied" ? (
             <span className="notify-state">NOTIFICHE BLOCCATE DAL BROWSER</span>
           ) : notifyPermission === "default" ? (
             <button type="button" className="px-btn cyan" onClick={onEnableNotifications}>
-              🔔 ATTIVA NOTIFICHE
+              ATTIVA NOTIFICHE
             </button>
           ) : null}
           <p>
@@ -132,7 +132,7 @@ export default function MyRaces({
                     aria-label={`Aggiungi ${race.name} al calendario`}
                     title="Salva questa gara nel calendario"
                   >
-                    {savedId === race.id ? "✓ Salvata" : "＋ Calendario"}
+                    {savedId === race.id ? "✓ Salvata" : "+ Calendario"}
                   </button>
                   <button
                     type="button"

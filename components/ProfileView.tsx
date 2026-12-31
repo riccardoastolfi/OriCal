@@ -9,7 +9,6 @@ import ShareCard from "./ShareCard";
 import { formatDistance, formatDuration, formatPace, parseGpx, type Activity } from "@/lib/gpx";
 import { previewBackup, type BackupImportMode, type BackupPreview } from "@/lib/backup";
 import {
-  computeAchievements,
   computeStats,
   getAthleteResults,
   initials,
@@ -196,11 +195,6 @@ export default function ProfileView({
   }, [pickQ, athlete, raceById]);
 
   const stats = useMemo(() => (results ? computeStats(results, raceById) : null), [results, raceById]);
-  const achievements = useMemo(
-    () => (results ? computeAchievements(results, raceById, activities.length) : []),
-    [results, raceById, activities.length],
-  );
-
   const activityTotals = useMemo(() => {
     if (!isMe || activities.length === 0) return null;
     let km = 0;
@@ -323,7 +317,6 @@ export default function ProfileView({
             </button>
           )}
           <div className="card hero-card profile-picker">
-            <div className="hero-badge">👤</div>
             <h2 className="hero-title">Crea il tuo profilo atleta</h2>
             <p className="hero-text">
               Cerca il tuo nome nei risultati FISO. OriCal raccoglie le tue gare, i piazzamenti, le
@@ -387,7 +380,7 @@ export default function ProfileView({
               Cerca invece nei risultati di una gara
             </button>
             <button type="button" className="btn-ghost" onClick={onOpenInfo}>
-              ℹ Info, impostazioni e privacy
+              Info, impostazioni e privacy
             </button>
           </div>
         </div>
@@ -426,11 +419,6 @@ export default function ProfileView({
               )}
               <div className="profile-chips">
                 {isMe && <span className="tag tag-orange">Il tuo profilo</span>}
-                {stats && (
-                  <span className="tag tag-level">
-                    Lv. {stats.level.index} · {stats.level.name}
-                  </span>
-                )}
                 {latestClass && <span className="tag tag-soft">Categoria {latestClass}</span>}
                 {results && (
                   <span className="tag tag-soft">
@@ -455,9 +443,15 @@ export default function ProfileView({
                 Sono io
               </button>
             )}
-            <button type="button" className="btn-outline" onClick={() => shareProfile(athlete)}>
-              ⤴ Condividi
-            </button>
+            {isMe ? (
+              <button type="button" className="btn-outline" onClick={() => setShareOpen(true)}>
+                Condividi card
+              </button>
+            ) : (
+              <button type="button" className="btn-outline" onClick={() => shareProfile(athlete)}>
+                Condividi
+              </button>
+            )}
             {isMe && (
               <button type="button" className="btn-ghost" onClick={onClearIdentity}>
                 Cambia atleta
@@ -501,51 +495,11 @@ export default function ProfileView({
               </div>
             </div>
 
-            <section className="card level-card">
-              <div className="level-top">
-                <div className="level-badge">
-                  <span className="level-badge-num">{stats.level.index}</span>
-                  <span className="level-badge-label">LIVELLO</span>
-                </div>
-                <div className="level-info">
-                  <span className="level-kicker">Livello OriCal</span>
-                  <span className="level-name">{stats.level.name}</span>
-                </div>
-                <div className="level-xp">
-                  <b>{stats.xp}</b>
-                  <small>XP</small>
-                </div>
-              </div>
-              <div
-                className="xp-bar"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={stats.level.progress}
-                aria-label="Progresso verso il prossimo livello"
-              >
-                <div className="xp-fill" style={{ width: `${stats.level.progress}%` }} />
-              </div>
-              <p className="level-note">
-                {stats.level.nextXp != null
-                  ? `Ancora ${Math.max(0, stats.level.nextXp - stats.xp)} XP per il prossimo livello.`
-                  : "Hai raggiunto il livello massimo!"}
-              </p>
-              <div className="level-actions">
-                <img src="/gifs/compass.gif" alt="" width={30} height={30} className="level-gif" aria-hidden="true" />
-                <button type="button" className="btn-share-card" onClick={() => setShareOpen(true)}>
-                  ⤴ Condividi i tuoi numeri
-                </button>
-              </div>
-            </section>
-
             {shareOpen && (
               <ShareCard
                 athlete={athlete}
                 stats={stats}
                 initials={initials(athlete.name)}
-                badgesUnlocked={achievements.filter((a) => a.unlocked).length}
-                badgesTotal={achievements.length}
                 profileUrl={profileUrl(athlete)}
                 onShare={onShare}
                 onClose={() => setShareOpen(false)}
@@ -555,27 +509,6 @@ export default function ProfileView({
             <section className="card streak-card">
               <div className="card-head">
                 <h3>Serie e record</h3>
-                <span className="card-note">stile Duolingo</span>
-              </div>
-              <div className="streak-hero">
-                <img src="/gifs/flame.gif" alt="" width={54} height={54} className="streak-gif" aria-hidden="true" />
-                <div className="streak-hero-text">
-                  <b>
-                    {stats.currentPodiumStreak > 0
-                      ? `${stats.currentPodiumStreak} ${stats.currentPodiumStreak === 1 ? "podio" : "podi"} di fila!`
-                      : stats.currentStreak > 0
-                        ? `${stats.currentStreak} ${stats.currentStreak === 1 ? "stagione" : "stagioni"} di fila`
-                        : "Inizia la serie"}
-                  </b>
-                  <small>
-                    {stats.currentPodiumStreak > 0
-                      ? "Serie attuale di gare consecutive a podio."
-                      : "La serie di podi parte dal prossimo podio."}
-                  </small>
-                </div>
-                {stats.wins > 0 && (
-                  <img src="/gifs/medal.gif" alt="" width={46} height={46} className="streak-medal" aria-hidden="true" />
-                )}
               </div>
               <div className="streak-grid">
                 <div className="streak-item">
@@ -604,7 +537,6 @@ export default function ProfileView({
             <section className="card">
               <div className="card-head">
                 <h3>Numeri della carriera</h3>
-                <span className="card-note">stile Strava</span>
               </div>
               <div className="crazy-grid">
                 <div className="crazy-item">
@@ -672,60 +604,11 @@ export default function ProfileView({
 
             <section className="card">
               <div className="card-head">
-                <h3>Attributi OriCal</h3>
-                <span className="card-note">su 100</span>
-              </div>
-              <div className="attr-list">
-                {stats.attributes.map((a) => (
-                  <div className="attr-row" key={a.key}>
-                    <span className="attr-icon">{a.icon}</span>
-                    <span className="attr-label">{a.label}</span>
-                    <span className="attr-track">
-                      <span className="attr-fill" style={{ width: `${a.value}%` }} />
-                    </span>
-                    <span className="attr-val">{a.value}</span>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="card">
-              <div className="card-head">
-                <h3>Prossimi traguardi</h3>
-                <span className="card-note">continua così</span>
-              </div>
-              {stats.nextGoals.length === 0 ? (
-                <p className="hint">Hai sbloccato tutti i traguardi! 🎉</p>
-              ) : (
-                <div className="goal-progress-list">
-                  {stats.nextGoals.map((g) => (
-                    <div className="goal-prog" key={g.title}>
-                      <span className="goal-prog-icon">{g.icon}</span>
-                      <span className="goal-prog-body">
-                        <span className="goal-prog-top">
-                          <b>{g.title}</b>
-                          <small>
-                            {g.current}/{g.target}
-                          </small>
-                        </span>
-                        <span className="goal-prog-track">
-                          <span className="goal-prog-fill" style={{ width: `${g.progress}%` }} />
-                        </span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section className="card">
-              <div className="card-head">
                 <h3>I tuoi preferiti</h3>
               </div>
               <div className="fav-stats">
                 {stats.disciplines[0] && (
                   <div className="fav-stat">
-                    <span className="fav-stat-icon">🧭</span>
                     <span className="fav-stat-body">
                       <small>Disciplina preferita</small>
                       <b>{stats.disciplines[0].name}</b>
@@ -735,7 +618,6 @@ export default function ProfileView({
                 )}
                 {stats.favoriteClass && (
                   <div className="fav-stat">
-                    <span className="fav-stat-icon">🏷️</span>
                     <span className="fav-stat-body">
                       <small>Categoria preferita</small>
                       <b>{stats.favoriteClass.name}</b>
@@ -745,7 +627,6 @@ export default function ProfileView({
                 )}
                 {stats.favoriteRegion && (
                   <div className="fav-stat">
-                    <span className="fav-stat-icon">🗺️</span>
                     <span className="fav-stat-body">
                       <small>Regione preferita</small>
                       <b>{stats.favoriteRegion.name}</b>
@@ -755,7 +636,6 @@ export default function ProfileView({
                 )}
                 {stats.favoriteProvince && (
                   <div className="fav-stat">
-                    <span className="fav-stat-icon">📍</span>
                     <span className="fav-stat-body">
                       <small>Provincia preferita</small>
                       <b>{stats.favoriteProvince.name}</b>
@@ -765,7 +645,6 @@ export default function ProfileView({
                 )}
                 {stats.favoriteMonth && (
                   <div className="fav-stat">
-                    <span className="fav-stat-icon">📅</span>
                     <span className="fav-stat-body">
                       <small>Mese preferito</small>
                       <b>{stats.favoriteMonth.name}</b>
@@ -775,7 +654,6 @@ export default function ProfileView({
                 )}
                 {primaryClub && (
                   <div className="fav-stat">
-                    <span className="fav-stat-icon">👥</span>
                     <span className="fav-stat-body">
                       <small>Società attuale</small>
                       <b>{primaryClub}</b>
@@ -893,36 +771,12 @@ export default function ProfileView({
               </section>
             )}
 
-            <section className="card">
-              <div className="card-head">
-                <h3>Obiettivi</h3>
-                <span className="card-note">
-                  {achievements.filter((a) => a.unlocked).length}/{achievements.length} sbloccati
-                </span>
-              </div>
-              <div className="badge-grid">
-                {achievements.map((a) => (
-                  <div
-                    key={a.id}
-                    className={`badge-item${a.unlocked ? " unlocked" : ""}`}
-                    title={a.desc}
-                  >
-                    <span className="badge-icon">{a.icon}</span>
-                    <span className="badge-body">
-                      <span className="badge-title">{a.title}</span>
-                      <span className="badge-desc">{a.desc}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
-
             {isMe && (
               <section className="card">
                 <div className="card-head">
                   <h3>Le mie gare</h3>
                   <button type="button" className="link-btn" onClick={onOpenMyRaces}>
-                    Gestisci ★ ({myUpcoming.length}) →
+                    Gestisci ({myUpcoming.length})
                   </button>
                 </div>
                 {myUpcoming.length === 0 ? (
@@ -942,7 +796,7 @@ export default function ProfileView({
                               <span className="month">{dp.month}</span>
                             </span>
                             <span className="myrace-info">
-                              {goals.includes(race.id) && <span className="goal-tag">◎ Gara obiettivo</span>}
+                              {goals.includes(race.id) && <span className="goal-tag">Gara obiettivo</span>}
                               <span className="myrace-name">{race.name}</span>
                               <span className="myrace-meta">
                                 {race.place || race.region} · {relativeLabel(race.date, today)}
@@ -956,7 +810,7 @@ export default function ProfileView({
                             onClick={() => saveToCalendar(race)}
                             aria-label={`Aggiungi ${race.name} al calendario`}
                           >
-                            {savedId === race.id ? "✓" : "＋ Cal"}
+                            {savedId === race.id ? "✓" : "+ Cal"}
                           </button>
                         </div>
                       );
@@ -971,7 +825,7 @@ export default function ProfileView({
                 <div className="card-head">
                   <h3>Attività GPS</h3>
                   <label className="link-btn file-btn">
-                    ＋ Importa GPX
+                    + Importa GPX
                     <input
                       ref={gpxInputRef}
                       type="file"
@@ -987,10 +841,10 @@ export default function ProfileView({
                 {gpxMsg && <p className="results-empty">{gpxMsg}</p>}
                 {activityTotals && (
                   <div className="activity-totals">
-                    <span className="chip">🛰️ {activityTotals.count} uscite</span>
-                    <span className="chip">📏 {activityTotals.km} km</span>
-                    <span className="chip">⏱ {formatDuration(activityTotals.sec)}</span>
-                    {activityTotals.asc != null && <span className="chip">⛰ +{activityTotals.asc} m</span>}
+                    <span className="chip">{activityTotals.count} uscite</span>
+                    <span className="chip">{activityTotals.km} km</span>
+                    <span className="chip">{formatDuration(activityTotals.sec)}</span>
+                    {activityTotals.asc != null && <span className="chip">+{activityTotals.asc} m</span>}
                   </div>
                 )}
                 {activities.length === 0 ? (
@@ -1042,7 +896,7 @@ export default function ProfileView({
                               aria-label={`Elimina ${a.name}`}
                               title="Elimina attività"
                             >
-                              ✕
+                              ×
                             </button>
                           </div>
                         </div>
@@ -1088,7 +942,7 @@ export default function ProfileView({
                             aria-label="Condividi questo risultato"
                             title="Condividi risultato"
                           >
-                            ⤴
+                            Condividi
                           </button>
                         </div>
                       );
@@ -1117,13 +971,13 @@ export default function ProfileView({
                 </p>
                 <div className="settings-links">
                   <button type="button" className="btn-primary" onClick={onOpenInfo}>
-                    ℹ Info, impostazioni e privacy
+                    Info, impostazioni e privacy
                   </button>
                   <button type="button" className="btn-outline" onClick={onExportData}>
-                    ⤓ Esporta dati
+                    Esporta dati
                   </button>
                   <label className="btn-outline file-btn">
-                    ⤒ Importa dati
+                    Importa dati
                     <input
                       ref={backupInputRef}
                       type="file"
@@ -1132,10 +986,10 @@ export default function ProfileView({
                     />
                   </label>
                   <button type="button" className="btn-outline" onClick={onOpenMyRaces}>
-                    ★ Mie gare
+                    Mie gare
                   </button>
                   <button type="button" className="btn-outline" onClick={onOpenSearch}>
-                    ⌕ Cerca risultati
+                    Cerca risultati
                   </button>
                   <a
                     className="btn-outline"
@@ -1143,7 +997,7 @@ export default function ProfileView({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    ▶ Gioca Control-31
+                    Control-31
                   </a>
                 </div>
                 {backupMsg && <p className="results-empty">{backupMsg}</p>}
@@ -1175,7 +1029,7 @@ export default function ProfileView({
                       onClick={() => setPendingImport(null)}
                       aria-label="Annulla importazione"
                     >
-                      ✕
+                      ×
                     </button>
                     <div className="welcome-head">
                       <div>

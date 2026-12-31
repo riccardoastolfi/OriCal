@@ -186,7 +186,7 @@ export default function RacesTable({
                             <span className="cal-label">✓ Salvata</span>
                           ) : (
                             <>
-                              <span aria-hidden="true">＋</span>
+                              <span aria-hidden="true">+</span>
                               <span className="cal-label">Calendario</span>
                             </>
                           )}
