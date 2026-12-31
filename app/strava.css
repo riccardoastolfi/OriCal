@@ -1765,11 +1765,11 @@ button {
 
 .leaflet-container {
   font-family: var(--font-ui);
-  background: #e8ebee;
+  background: #f2f3f0;
 }
 
-.leaflet-tile-pane {
-  filter: saturate(1.05) contrast(1.01) brightness(1.02);
+.leaflet-gl-layer {
+  background: #f2f3f0;
 }
 
 .leaflet-control-attribution {

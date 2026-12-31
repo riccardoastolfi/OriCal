@@ -256,7 +256,7 @@ export default function InfoSheet({
               <li>OriCal non ha account, non usa cookie di tracciamento, non mostra pubblicità e non profila gli utenti.</li>
               <li>I dati che inserisci (profilo atleta, gare salvate, obiettivi, società seguite, attività GPX, impostazioni) restano nel browser del tuo dispositivo.</li>
               <li>Non sono inviati a nessun server. Puoi esportarli o cancellarli dalle impostazioni in qualsiasi momento.</li>
-              <li>Per mostrare le gare, la mappa e i risultati l&apos;app scarica dati statici e, quando apri una gara con risultati, il testo dei risultati da FISO. Le mappe arrivano da OpenStreetMap. Nessun dato personale è inviato a questi servizi.</li>
+              <li>Per mostrare le gare, la mappa e i risultati l&apos;app scarica dati statici e, quando apri una gara con risultati, il testo dei risultati da FISO. Le mappe arrivano da OpenFreeMap (dati OpenMapTiles e OpenStreetMap). Nessun dato personale è inviato a questi servizi.</li>
               <li>I pulsanti di donazione portano a PayPal o Satispay, che hanno le loro regole privacy. OriCal non riceve dati di pagamento.</li>
               <li>Lo sviluppatore non raccoglie statistiche d&apos;uso né log personali.</li>
             </ul>

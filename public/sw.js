@@ -1,6 +1,6 @@
 /* OriCal service worker: offline shell, tiles and results cache. */
-const CACHE = "orical-shell-v16";
-const TILE_CACHE = "orical-tiles-v1";
+const CACHE = "orical-shell-v17";
+const TILE_CACHE = "orical-tiles-v2";
 const API_CACHE = "orical-api-v1";
 const MAX_TILES = 1800;
 const CORE = [
@@ -10,6 +10,7 @@ const CORE = [
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png",
   "/icons/apple-touch-icon.png",
+  "/maplibre-gl-worker.mjs",
   "/gifs/compass.gif",
   "/gifs/flame.gif",
   "/gifs/medal.gif",
@@ -83,8 +84,9 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Map tiles (cross-origin): cache first, then network, so viewed areas stay available offline.
-  if (url.hostname === "tile.openstreetmap.org") {
+  // Map data from OpenFreeMap (cross-origin: style, vector tiles, glyphs, sprites):
+  // cache first, then network, so viewed areas stay available offline.
+  if (url.hostname === "tiles.openfreemap.org") {
     event.respondWith(caches.match(req).then((hit) => hit || cacheTile(req)));
     return;
   }
@@ -151,6 +153,7 @@ self.addEventListener("fetch", (event) => {
           (url.pathname.startsWith("/_next/static/") ||
             url.pathname.startsWith("/icons/") ||
             url.pathname.startsWith("/fonts/") ||
+            url.pathname === "/maplibre-gl-worker.mjs" ||
             url.pathname === "/manifest.webmanifest")
         ) {
           const copy = res.clone();

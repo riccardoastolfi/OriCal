@@ -41,7 +41,7 @@ Installabile come app (PWA).
 - **⌕ ATLETI**: cerca un cognome o una società in tutti i risultati FISO pubblicati.
 - **➤ Naviga**: apre Google Maps con il percorso fino al luogo della gara.
 - Pulsante **GIOCA: CONTROL-31** con il link a https://control-31.vercel.app/.
-- **App installabile e offline**: manifest, icone pixel art, service worker che salva pagina, risultati delle gare salvate (scaricati in anticipo) e riquadri della mappa (tile OpenStreetMap) su più livelli di zoom intorno alle gare salvate; nella Mappa il pulsante "Scarica zona offline" salva l'area visibile (zoom attuale e due livelli in più, fino a 16). Il pulsante Aggiorna non cancella le tile salvate. Il pulsante "INSTALLA APP" compare quando il browser lo permette (su iPhone/iPad mostra le istruzioni).
+- **App installabile e offline**: manifest, icone pixel art, service worker che salva pagina, risultati delle gare salvate (scaricati in anticipo) e dati della mappa (OpenFreeMap) su più livelli di zoom intorno alle gare salvate; nella Mappa il pulsante "Scarica zona offline" salva l'area visibile (zoom attuale e due livelli in più, fino a 16). Il pulsante Aggiorna non cancella le tile salvate. Il pulsante "INSTALLA APP" compare quando il browser lo permette (su iPhone/iPad mostra le istruzioni).
 - **Aggiornamento giornaliero**: il client si aggiorna alle 00:00 (ora locale) e il workflow GitHub Actions rigenera `data/races.json` ogni notte alle 00:00 italiane; ogni push su `main` fa ricostruire Vercel. Il pulsante **↻ AGGIORNA** svuota la cache, riscarica la pagina e aggiorna i dati a mano.
 
 ## Stack

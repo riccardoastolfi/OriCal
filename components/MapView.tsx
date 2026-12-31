@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as LeafletMap, CircleMarker, Polyline } from "leaflet";
-import { prefetchTilesForBounds } from "@/lib/offline";
+import { MAP_STYLE_URL, prefetchTilesForBounds } from "@/lib/offline";
 import { escapeHtml } from "@/lib/format";
 
 type ClusterGroup = {
@@ -25,6 +25,10 @@ type Props = {
 };
 
 const ITALY_CENTER: [number, number] = [42.4, 12.5];
+const MAP_ATTRIBUTION =
+  '<a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> ' +
+  '<a href="https://openmaptiles.org/" target="_blank" rel="noopener noreferrer">&copy; OpenMapTiles</a> ' +
+  'Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>';
 
 export default function MapView({ races, selectedId, onSelect, focusNonce, today, fitKey, hidden, track, trackLabel, onClearTrack }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -65,14 +69,20 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
         minZoom: 4,
         maxZoom: 17,
         zoomControl: false,
-        attributionControl: true,
+        attributionControl: false,
       });
       L.control.zoom({ position: "bottomright" }).addTo(map);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(map);
+      L.control.attribution({ prefix: false }).addAttribution(MAP_ATTRIBUTION).addTo(map);
+
+      // Base map: OpenFreeMap vector tiles rendered by MapLibre (style "positron").
+      const maplibre = await import("maplibre-gl");
+      const { maplibreGL } = await import("@maplibre/maplibre-gl-leaflet");
+      if (cancelled || !containerRef.current) {
+        map.remove();
+        return;
+      }
+      maplibre.setWorkerUrl("/maplibre-gl-worker.mjs");
+      maplibreGL({ style: MAP_STYLE_URL, attributionControl: false }).addTo(map);
 
       const cluster = (L as unknown as { markerClusterGroup: (opts: object) => ClusterGroup }).markerClusterGroup({
         showCoverageOnHover: false,
@@ -228,17 +238,22 @@ export default function MapView({ races, selectedId, onSelect, focusNonce, today
         status: "done",
         done: res.done,
         total: res.total,
-        message: `Zona salvata: ${res.total} riquadri, zoom ${res.levels[0]}–${res.levels[res.levels.length - 1]}.`,
+        message:
+          res.levels.length > 1
+            ? `Zona salvata: ${res.total} riquadri, zoom ${res.levels[0]}–${res.levels[res.levels.length - 1]}.`
+            : `Zona salvata: ${res.total} riquadri, zoom ${res.levels[0]}.`,
       });
     } else {
       const message =
         res.reason === "offline"
           ? "Sei offline: impossibile scaricare la zona."
-          : res.reason === "zoom"
-            ? "Ingrandisci la mappa sulla zona (almeno zoom 11) e riprova."
-            : res.reason === "too-large"
-              ? "Zona troppo grande: ingrandisci la mappa e riprova."
-              : "Offline non pronto: ricarica l'app e riprova.";
+          : res.reason === "network"
+            ? "Mappa non raggiungibile: controlla la connessione e riprova."
+            : res.reason === "zoom"
+              ? "Ingrandisci la mappa sulla zona (almeno zoom 11) e riprova."
+              : res.reason === "too-large"
+                ? "Zona troppo grande: ingrandisci la mappa e riprova."
+                : "Offline non pronto: ricarica l'app e riprova.";
       setZone({ status: "error", done: 0, total: 0, message });
     }
     zoneTimer.current = window.setTimeout(
